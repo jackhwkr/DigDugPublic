@@ -13,9 +13,18 @@ int DISPLAY_SCALE = 2;
 struct GameState {
 	float timer = 0;
 	int spriteId = 0;
+	bool updateTimer = false;
+};
+
+struct Input {
+	bool w = false;
+	bool a = false;
+	bool s = false;
+	bool d = false;
 };
 
 GameState taizo_GameState;
+Input input;
 
 enum goType {
 	TYPE_NOONE = -1,
@@ -31,7 +40,34 @@ enum tiles {
 
 void UpdateTaizo() {
 	GameObject& taizo = Play::GetGameObjectByType(TYPE_PLAYER);
-	if (Play::KeyDown('W')) {
+
+
+
+	int walkState1 =
+		(Play::KeyDown('W')) ? Play::GetSpriteId("taizoWalkUp1") :
+		(Play::KeyDown('S')) ? Play::GetSpriteId("taizoWalkDown1") :
+		(Play::KeyDown('A')) ? Play::GetSpriteId("taizoWalkLeft1") :
+		(Play::KeyDown('D')) ? Play::GetSpriteId("taizoWalkRight1") : -1;
+
+	int walkState2 = walkState1 + 1;
+
+	//checks if taizo is already facing correct direction
+	if (taizo.spriteId == walkState1 || taizo.spriteId == walkState2) {
+		//subtracts two from timer if it is greater than 2
+		taizo_GameState.timer -= (taizo_GameState.timer > 2) ? 2 : 0;
+		//sets sprite to correct state depending on timer
+		taizo.spriteId = (taizo_GameState.timer <= 1) ? walkState1 : walkState2;
+	}
+	//checks if any other movement key has been input
+	else if (walkState1 != -1) {
+		taizo.spriteId = walkState1;
+		taizo_GameState.timer = 0;
+	}
+
+	//allows timer to update if movement was made
+	taizo_GameState.updateTimer = (walkState1 != -1);
+
+	/*if (Play::KeyDown('W')) {
 		int walkState1 = Play::GetSpriteId("taizoWalkUp1");
 		int walkState2 = Play::GetSpriteId("taizoWalkUp2");
 		if (taizo.spriteId == walkState1 || taizo.spriteId == walkState2) {
@@ -82,7 +118,7 @@ void UpdateTaizo() {
 		else taizo.spriteId = Play::GetSpriteId("taizoWalkRight1");
 		//taizo.pos = { taizo.pos.x + 1, taizo.pos.y };
 		taizo.velocity += { 1, 0 };
-	}
+	}*/
 	Play::UpdateGameObject(taizo);
 	taizo.pos = (Play::IsLeavingDisplayArea(taizo)) ? taizo.oldPos : taizo.pos;
 	taizo.velocity = { 0, 0 };
@@ -99,7 +135,7 @@ void MainGameEntry( PLAY_IGNORE_COMMAND_LINE )
 // Called by PlayBuffer every frame (60 times a second!)
 bool MainGameUpdate( float elapsedTime )
 {
-	taizo_GameState.timer += elapsedTime;
+	if (taizo_GameState.updateTimer) taizo_GameState.timer += elapsedTime;
 	Play::ClearDrawingBuffer( Play::cBlack );
 	//Play::DrawDebugText( { DISPLAY_WIDTH / 2, DISPLAY_HEIGHT / 2 }, "Hello World!" );
 	//Play::DrawObject()
