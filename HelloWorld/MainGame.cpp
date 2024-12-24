@@ -24,6 +24,9 @@ struct Input {
 
 GameState taizo_GameState;
 Input input;
+int score = 0;
+int highScore = 10000;
+int roundNo = 1;
 
 RECT gameWindow = { 8, 32, 199, 223 };
 
@@ -31,7 +34,8 @@ enum goType {
 	TYPE_NOONE = -1,
 	TYPE_PLAYER,
 	TYPE_DIRT,
-	TYPE_SCORE
+	TYPE_SCORE,
+	TYPE_ROCK
 };
 
 class Dirt {
@@ -46,8 +50,14 @@ public:
 		state = _state;
 		goId = _goId;
 	}
+	int GetState() {
+		return state;
+	}
 	int GetID() {
 		return goId;
+	}
+	void SetState(int _state) {
+		state = _state;
 	}
 private:
 	char layer;
@@ -56,6 +66,7 @@ private:
 };
 
 std::vector<std::vector<Dirt>> dirtGrid(12, std::vector<Dirt>(12));
+std::vector<int> rocks;
 
 void GetInputs() {
 	input.w = Play::KeyDown('W');
@@ -131,91 +142,266 @@ void DrawBorders() {
 void SetupGrid() {
 	for (int i = 0; i < 12; i++) {
 		for (int j = 0; j < 12; j++) {
-			if (i < 3) dirtGrid[i][j] = Dirt('A', 0, Play::CreateGameObject(TYPE_DIRT, { 16 * j + 8, 16 * i + 32 }, 8, "dirtA"));
+			if (i < 3) dirtGrid[i][j] = Dirt('A', 0, Play::CreateGameObject(TYPE_DIRT, { 16 * j + 8, 16 * i + 32 }, 8, "dirtA")); 
 			else if (i < 6) dirtGrid[i][j] = Dirt('B', 0, Play::CreateGameObject(TYPE_DIRT, { 16 * j + 8, 16 * i + 32 }, 8, "dirtB"));
 			else if (i < 9) dirtGrid[i][j] = Dirt('C', 0, Play::CreateGameObject(TYPE_DIRT, { 16 * j + 8, 16 * i + 32 }, 8, "dirtC"));
 			else dirtGrid[i][j] = Dirt('D', 0, Play::CreateGameObject(TYPE_DIRT, { 16 * j + 8, 16 * i + 32 }, 8, "dirtD"));
 		}
 	}
+
+	for (int i = 0; i < 5; i++) {
+		dirtGrid[i][5].SetState(5);
+	}
+	dirtGrid[5][4].SetState(3);
+	dirtGrid[5][5].SetState(11);
+	dirtGrid[5][6].SetState(4);
+
+	//left pooka
+	dirtGrid[1][1].SetState(1);
+	dirtGrid[2][1].SetState(5);
+	dirtGrid[3][1].SetState(5);
+	dirtGrid[4][1].SetState(2);
+
+	//fygar
+	dirtGrid[7][1].SetState(3);
+	dirtGrid[7][2].SetState(6);
+	dirtGrid[7][3].SetState(6);
+	dirtGrid[7][4].SetState(4);
+
+	//top right pooka
+	dirtGrid[1][8].SetState(3);
+	dirtGrid[1][9].SetState(6);
+	dirtGrid[1][10].SetState(4);
+
+	//bottom right pooka
+	dirtGrid[6][8].SetState(1);
+	dirtGrid[7][8].SetState(5);
+	dirtGrid[8][8].SetState(5);
+	dirtGrid[9][8].SetState(5);
+	dirtGrid[10][8].SetState(2);
+
+	//temp
+	//dirtGrid[2][3].SetState(11);
+	//dirtGrid[7][9].SetState(11);
+	//dirtGrid[9][2].SetState(11);
 }
 
 void UpdateGrid() {
 	for (int i = 0; i < 12; i++) {
 		for (int j = 0; j < 12; j++) {
 			Play::DrawObject(Play::GetGameObject(dirtGrid[j][i].GetID()));
+			Play::DrawSprite("dirtOverlay_12", Play::GetGameObject(dirtGrid[j][i].GetID()).pos, dirtGrid[j][i].GetState());
 		}
 	}
 }
 
-void UpdateText() {
+void DrawWord(std::string str, std::string sprite, int xPos, int yPos) {
+	std::reverse(str.begin(), str.end());
+	for (int i = 0; i < str.length(); i++) {
+		int frameNo = 0;
+		switch (str[i]) {
+			case '0':
+				frameNo = 0;
+				break;
+			case '1':
+				frameNo = 1;
+				break;
+			case '2':
+				frameNo = 2;
+				break;
+			case '3':
+				frameNo = 3;
+				break;
+			case '4':
+				frameNo = 4;
+				break;
+			case '5':
+				frameNo = 5;
+				break;
+			case '6':
+				frameNo = 6;
+				break;
+			case '7':
+				frameNo = 7;
+				break;
+			case '8':
+				frameNo = 8;
+				break;
+			case '9':
+				frameNo = 9;
+				break;
+			case 'a':
+				frameNo = 10;
+				break;
+			case 'b':
+				frameNo = 11;
+				break;
+			case 'c':
+				frameNo = 12;
+				break;
+			case 'd':
+				frameNo = 13;
+				break;
+			case 'e':
+				frameNo = 14;
+				break;
+			case 'f':
+				frameNo = 15;
+				break;
+			case 'g':
+				frameNo = 16;
+				break;
+			case 'h':
+				frameNo = 17;
+				break;
+			case 'i':
+				frameNo = 18;
+				break;
+			case 'j':
+				frameNo = 19;
+				break;
+			case 'k':
+				frameNo = 20;
+				break;
+			case 'l':
+				frameNo = 21;
+				break;
+			case 'm':
+				frameNo = 22;
+				break;
+			case 'n':
+				frameNo = 23;
+				break;
+			case 'o':
+				frameNo = 24;
+				break;
+			case 'p':
+				frameNo = 25;
+				break;
+			case 'q':
+				frameNo = 26;
+				break;
+			case 'r':
+				frameNo = 27;
+				break;
+			case 's':
+				frameNo = 28;
+				break;
+			case 't':
+				frameNo = 29;
+				break;
+			case 'u':
+				frameNo = 30;
+				break;
+			case 'v':
+				frameNo = 31;
+				break;
+			case 'w':
+				frameNo = 32;
+				break;
+			case 'x':
+				frameNo = 33;
+				break;
+			case 'y':
+				frameNo = 34;
+				break;
+			case 'z':
+				frameNo = 35;
+				break;
+			case '!':
+				frameNo = 36;
+				break;
+			case '.':
+				frameNo = 37;
+				break;
+			case '\'':
+				frameNo = 38;
+				break;
+			case '©':
+				frameNo = 39;
+				break;
+		}
+
+		Play::DrawSprite(sprite.c_str(), {xPos - 8 * i, yPos}, frameNo);
+	}
+}
+
+void DrawFlowers() {
+	for (int i = 0; i < roundNo / 10; i++) {
+		if (i > 11) break;
+		int frameNo = ((roundNo / 10) % 2) + 1;
+		if (i % 2 == 1) frameNo = (frameNo == 1) ? 2 : 1;
+		Play::DrawSprite("ddFlower_3", { 184 - 16 * i, 9 }, frameNo);
+	}
+	for (int i = 0; i < roundNo % 10; i++) {
+		if (i + roundNo / 10 > 11) break;
+		Play::DrawSprite("ddFlower_3", { 184 - 16 * (i + roundNo / 10), 9 }, 0);
+	}
+}
+
+void UpdateUI() {
 	//HI-
-	Play::DrawSprite("ddTextRed_40", { 200, 16 }, 17);
-	Play::DrawSprite("ddTextRed_40", { 208, 16 }, 18);
+	DrawWord("hi", "ddTextRed_40", 208, 16);
 	Play::DrawLine({ 218, 19 }, { 222, 19 }, Play::cRed);
 
 	//SCORE
-	Play::DrawSprite("ddTextRed_40", { 208, 24 }, 28);
-	Play::DrawSprite("ddTextRed_40", { 216, 24 }, 12);
-	Play::DrawSprite("ddTextRed_40", { 224, 24 }, 24);
-	Play::DrawSprite("ddTextRed_40", { 232, 24 }, 27);
-	Play::DrawSprite("ddTextRed_40", { 240, 24 }, 14);
+	DrawWord("score", "ddTextRed_40", 240, 24);
 
 	//high score number
-	Play::DrawSprite("ddTextWhite_40", { 208, 32 }, 1);
-	Play::DrawSprite("ddTextWhite_40", { 216, 32 }, 0);
-	Play::DrawSprite("ddTextWhite_40", { 224, 32 }, 0);
-	Play::DrawSprite("ddTextWhite_40", { 232, 32 }, 0);
-	Play::DrawSprite("ddTextWhite_40", { 240, 32 }, 0);
+	DrawWord(std::to_string(highScore), "ddTextWhite_40", 240, 32);
 
 	//1UP
-	Play::DrawSprite("ddTextRed_40", { 200, 56 }, 1);
-	Play::DrawSprite("ddTextRed_40", { 208, 56 }, 30);
-	Play::DrawSprite("ddTextRed_40", { 216, 56 }, 25);
+	DrawWord("1up", "ddTextRed_40", 216, 56);
 
 	//player one score number
-	Play::DrawSprite("ddTextWhite_40", { 232, 64 }, 0);
-	Play::DrawSprite("ddTextWhite_40", { 240, 64 }, 0);
+	DrawWord(std::to_string(score), "ddTextWhite_40", 240, 64);
 
 	//ROUND
-	Play::DrawSprite("ddTextWhite_40", { 200, 200 }, 27);
-	Play::DrawSprite("ddTextWhite_40", { 208, 200 }, 24);
-	Play::DrawSprite("ddTextWhite_40", { 216, 200 }, 30);
-	Play::DrawSprite("ddTextWhite_40", { 224, 200 }, 23);
-	Play::DrawSprite("ddTextWhite_40", { 232, 200 }, 13);
+	DrawWord("round", "ddTextWhite_40", 232, 200);
 
 	//round number
-	Play::DrawSprite("ddTextWhite_40", { 240, 208 }, 2);
+	DrawWord(std::to_string(roundNo), "ddTextWhite_40", 240, 208);
 
-	//flowers (temp?)
-	Play::DrawSprite("ddFlower_3", { 184, 9 }, 0);
-	Play::DrawSprite("ddFlower_3", { 168, 9 }, 0);
-	Play::DrawSprite("ddFlower_3", { 152, 9 }, 0);
-	Play::DrawSprite("ddFlower_3", { 136, 9 }, 0);
-	Play::DrawSprite("ddFlower_3", { 120, 9 }, 0);
-	Play::DrawSprite("ddFlower_3", { 104, 9 }, 0);
-	Play::DrawSprite("ddFlower_3", { 88, 9 }, 0);
-	Play::DrawSprite("ddFlower_3", { 72, 9 }, 0);
-	Play::DrawSprite("ddFlower_3", { 56, 9 }, 0);
+	//flowers
+	DrawFlowers();
+}
+
+void SpawnRocks() {
+	for (int i = 0; i < 3; i++) {
+		rocks.push_back(Play::CreateGameObject(TYPE_ROCK, { -16, -16 }, 8, "rock_4"));
+	}
+
+	Play::GetGameObject(rocks[0]).pos = { 2 * 16 + 8, 3 * 16 + 32 };
+	Play::GetGameObject(rocks[1]).pos = { 7 * 16 + 8, 9 * 16 + 32 };
+	Play::GetGameObject(rocks[2]).pos = { 9 * 16 + 8, 2 * 16 + 32 };
+}
+
+void UpdateRocks() {
+	for (int i : rocks) {
+		Play::DrawObject(Play::GetGameObject(i));
+	}
 }
 
 // The entry point for a PlayBuffer program
 void MainGameEntry(PLAY_IGNORE_COMMAND_LINE) {
 	Play::CreateManager(DISPLAY_WIDTH, DISPLAY_HEIGHT, DISPLAY_SCALE);
-	Play::CreateGameObject(TYPE_PLAYER, { DISPLAY_WIDTH / 2, DISPLAY_HEIGHT / 2 }, 8, "taizoWalkRightA");
+	Play::CreateGameObject(TYPE_PLAYER, { 88, 112 }, 8, "taizoWalkRightA");
 	SetupGrid();
-	//Play::CreateGameObject(TYPE_SCORE, { 200, 208 }, 4, "ddText_40");
+	SpawnRocks(); //shouldnt be in here, should be in start level function
 }
 
 // Called by PlayBuffer every frame (60 times a second!)
 bool MainGameUpdate(float elapsedTime) {
 	if (taizo_GameState.updateTimer) taizo_GameState.timer += elapsedTime;
+	highScore = (score > highScore) ? score : highScore;
 	Play::ClearDrawingBuffer(Play::cBlack);
 	GetInputs();
 	UpdateGrid();
 	UpdateTaizo();
 	DrawBorders();
-	UpdateText();
-	//Play::GetGameObjectByType(TYPE_SCORE).frame = 27;
+	UpdateUI();
+	UpdateRocks();
+	roundNo += (Play::KeyPressed(VK_SPACE)) ? 1 : 0;
 	Play::PresentDrawingBuffer();
 	return Play::KeyDown(VK_ESCAPE);
 }
@@ -225,6 +411,11 @@ int MainGameExit(void) {
 	Play::DestroyManager();
 	return PLAY_OK;
 }
+
+//l1 rock locations 
+// [2][3]
+// [7][9]
+// [9][2]
 
 /*
 *  0- 0
