@@ -146,6 +146,13 @@ void UpdateGrid() {
 	}
 }
 
+void UpdateCoin();
+
+enum gameObjectType {
+	TYPE_NOONE = -1,
+	TYPE_COIN,
+};
+
 // The entry point for a PlayBuffer program
 void MainGameEntry(PLAY_IGNORE_COMMAND_LINE) {
 	Play::CreateManager( DISPLAY_WIDTH, DISPLAY_HEIGHT, DISPLAY_SCALE );
@@ -170,3 +177,4 @@ int MainGameExit(void) {
 	Play::DestroyManager();
 	return PLAY_OK;
 }
+
