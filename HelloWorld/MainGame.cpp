@@ -1,6 +1,12 @@
 #define PLAY_IMPLEMENTATION
 #define PLAY_USING_GAMEOBJECT_MANAGER
 #include "Play.h"
+#include <windows.h>
+
+void LogMessage(const char* message) {
+	OutputDebugStringA(message);
+	OutputDebugStringA("\n");
+}
 
 int DISPLAY_WIDTH = 256;
 int DISPLAY_HEIGHT = 224;
@@ -10,6 +16,8 @@ struct GameState {
 	float timer = 0;
 	int spriteId = 0;
 	bool updateTimer = false;
+	int pos[2] = { 0, 0 };
+	bool moving = false;
 };
 
 struct Input {
@@ -44,6 +52,7 @@ public:
 		layer = 'A';
 		state = 0;
 		goId = 0;
+		//sides = { 0, 0, 0, 0 };
 	}
 	Dirt(char _layer, int _state, int _goId) {
 		layer = _layer;
@@ -56,13 +65,66 @@ public:
 	int GetID() {
 		return goId;
 	}
+	int GetSide(int dir) {
+		return sides[dir];
+	}
 	void SetState(int _state) {
 		state = _state;
+
+		//STATES
+		// 0 = (0, 0, 0, 0)
+		// 1 = (0, 0, 1, 0)
+		// 2 = (1, 0, 0, 0)
+		// 3 = (0, 1, 0, 0)
+		// 4 = (0, 0, 0, 1)
+		// 5 = (1, 0, 1, 0)
+		// 6 = (0, 1, 0, 1)
+		// 7 = (0, 1, 1, 0)
+		// 8 = (0, 0, 1, 1)
+		// 9 = (1, 1, 0, 0)
+		//10 = (1, 0, 0, 1)
+		//11 = else
+	}
+	void SetSide(int axis, bool pos) {
+		if (pos) { //axis = 0 > 1, axis = 1 > 2
+			sides[axis + 1] = 1;
+			LogMessage(("| Moving along axis " + std::to_string(axis) + " towards pos, set side " + std::to_string(axis + 1) + " to 1.").c_str());
+		}
+		else { //axis = 0 > 3, axis = 1 > 0
+			sides[((axis + 1) % 2) * 3] = 1;
+			LogMessage(("| Moving along axis " + std::to_string(axis) + " towards neg, set side " + std::to_string(axis * 3) + " to 1.").c_str());
+		}
+		LogMessage(("| sides[0] == " + std::to_string(sides[0])).c_str());
+		LogMessage(("| sides[1] == " + std::to_string(sides[1])).c_str());
+		LogMessage(("| sides[2] == " + std::to_string(sides[2])).c_str());
+		LogMessage(("| sides[3] == " + std::to_string(sides[3])).c_str());
+
+		switch (sides[0] + sides[1] + sides[2] + sides[3]) {
+			case 0:
+				state = 0;
+				break;
+			case 1:
+				state = (sides[2] == 1) ? 1 : (sides[0] == 1) ? 2 : (sides[1] == 1) ? 3 : 4;
+				break;
+			case 2:
+				if (sides[0] == 1 && sides[2] == 1) state = 5;
+				if (sides[1] == 1 && sides[3] == 1) state = 6;
+				if (sides[1] == 1 && sides[2] == 1) state = 7;
+				if (sides[2] == 1 && sides[3] == 1) state = 8;
+				if (sides[0] == 1 && sides[1] == 1) state = 9;
+				if (sides[0] == 1 && sides[3] == 1) state = 10;
+				break;
+			default:
+				state = 11;
+				break;
+		}
+		LogMessage(("| state == " + std::to_string(state)).c_str());
 	}
 private:
 	char layer;
 	int state;
 	int goId;
+	int sides[4] = { 0, 0, 0, 0 };
 };
 
 std::vector<std::vector<Dirt>> dirtGrid(12, std::vector<Dirt>(12));
@@ -78,35 +140,78 @@ void GetInputs() {
 	input.priorityKey = (input.w) ? 'W' : (input.s) ? 'S' : (input.d) ? 'D' : (input.a) ? 'A' : 0;
 }
 
+void DirtCollision(Point2D oldPos) {
+	int oldCoords[2] = { (oldPos.x - 8) / 16, (oldPos.y - 32) / 16 };
+
+	LogMessage(("Moving from (" + std::to_string(oldCoords[0]) + ", " + std::to_string(oldCoords[1]) + ") to (" + std::to_string(taizo_GameState.pos[0]) + ", " + std::to_string(taizo_GameState.pos[1]) + ")").c_str());
+
+	int axis = (oldCoords[0] == taizo_GameState.pos[0]) ? 1 : 0;
+	LogMessage(("axis = (" + std::to_string(oldCoords[0]) + " == " + std::to_string(taizo_GameState.pos[0]) + ") : " + std::to_string(axis)).c_str());
+
+	bool pos = (oldCoords[axis] < taizo_GameState.pos[axis]);
+
+	LogMessage(("dirtGrid[" + std::to_string(oldCoords[1]) + "][" + std::to_string(oldCoords[0]) + "].SetSide(" + std::to_string(axis) + ", " + std::to_string(pos) + ")").c_str());
+	dirtGrid[oldCoords[1]][oldCoords[0]].SetSide(axis, pos);
+
+	LogMessage(("dirtGrid[" + std::to_string(taizo_GameState.pos[1]) + "][" + std::to_string(taizo_GameState.pos[0]) + "].SetSide(" + std::to_string(axis) + ", " + std::to_string(!pos) + ")").c_str());
+	dirtGrid[taizo_GameState.pos[1]][taizo_GameState.pos[0]].SetSide(axis, !pos);
+}
+
+void MoveTo(Point2D destination) {
+	GameObject& taizo = Play::GetGameObjectByType(TYPE_PLAYER);;
+	Point2D dist = destination - taizo.pos;
+	taizo.pos.x += (dist.x > 0) ? 1 : (dist.x < 0) ? -1 : 0;
+	taizo.pos.y += (dist.y > 0) ? 1 : (dist.y < 0) ? -1 : 0;
+
+	taizo_GameState.moving = (taizo.pos != destination);
+}
+
 void UpdateTaizo() {
 	GameObject& taizo = Play::GetGameObjectByType(TYPE_PLAYER);
 
 	int walkState1 = -1;
 	int walkState2 = -1;
 
-	switch (input.priorityKey) {
-		case 'W':
-			walkState1 = Play::GetSpriteId("taizoWalkUpA");
-			walkState2 = Play::GetSpriteId("taizoWalkUpB");
-			taizo.velocity = { 0, -1 };
-			break;
-		case 'A':
-			walkState1 = Play::GetSpriteId("taizoWalkLeftA");
-			walkState2 = Play::GetSpriteId("taizoWalkLeftB");
-			taizo.velocity = { -1, 0 };
-			break;
-		case 'S':
-			walkState1 = Play::GetSpriteId("taizoWalkDownA");
-			walkState2 = Play::GetSpriteId("taizoWalkDownB");
-			taizo.velocity = { 0, 1 };
-			break;
-		case 'D':
-			walkState1 = Play::GetSpriteId("taizoWalkRightA");
-			walkState2 = Play::GetSpriteId("taizoWalkRightB");
-			taizo.velocity = { 1, 0 };
-			break;
+	Point2D oldPos = taizo.pos;
+	if (!taizo_GameState.moving) {
+		taizo_GameState.moving = true;
+		switch (input.priorityKey) {
+			case 'W':
+				walkState1 = Play::GetSpriteId("taizoWalkUpA");
+				walkState2 = Play::GetSpriteId("taizoWalkUpB");
+				//taizo.velocity = { 0, -1 };
+				taizo_GameState.pos[1] -= 1;
+				break;
+			case 'A':
+				walkState1 = Play::GetSpriteId("taizoWalkLeftA");
+				walkState2 = Play::GetSpriteId("taizoWalkLeftB");
+				//taizo.velocity = { -1, 0 };
+				taizo_GameState.pos[0] -= 1;
+				break;
+			case 'S':
+				walkState1 = Play::GetSpriteId("taizoWalkDownA");
+				walkState2 = Play::GetSpriteId("taizoWalkDownB");
+				//taizo.velocity = { 0, 1 };
+				taizo_GameState.pos[1] += 1;
+				break;
+			case 'D':
+				walkState1 = Play::GetSpriteId("taizoWalkRightA");
+				walkState2 = Play::GetSpriteId("taizoWalkRightB");
+				//taizo.velocity = { 1, 0 };
+				taizo_GameState.pos[0] += 1;
+				break;
+			default:
+				taizo_GameState.moving = false;
+				break;
+		}
+		if (taizo_GameState.moving && taizo_GameState.pos[0] > -1 && taizo_GameState.pos[0] < 12 && taizo_GameState.pos[1] > -1 && taizo_GameState.pos[1] < 12) DirtCollision(oldPos);
 	}
 
+	
+
+	//taizo.pos = Point2D(taizo_GameState.pos[0] * 16 + 8, taizo_GameState.pos[1] * 16 + 32);
+	MoveTo(Point2D(taizo_GameState.pos[0] * 16 + 8, taizo_GameState.pos[1] * 16 + 32));
+	//if (taizo_GameState.moving) DirtCollision(oldPos);
 	//checks if any other movement key has been input
 	if (walkState1 != -1 && walkState1 != NULL) taizo.spriteId = ((int)(taizo_GameState.timer * 100) % 2 == 1) ? walkState1 : walkState2;
 
@@ -114,7 +219,10 @@ void UpdateTaizo() {
 	taizo_GameState.updateTimer = (walkState1 != -1);
 
 	Play::UpdateGameObject(taizo);
-	taizo.pos = (taizo.pos.x > 184 || taizo.pos.x < 8 || taizo.pos.y > 208 || taizo.pos.y < 32) ? taizo.oldPos : taizo.pos; //this is wrong? i dont think it is anymore but maybe
+	taizo.pos = (taizo.pos.x > 184 || taizo.pos.x < 8 || taizo.pos.y > 208 || taizo.pos.y < 32) ? oldPos : taizo.pos; //this is wrong? i dont think it is anymore but maybe
+	//if (taizo.pos != oldPos) DirtCollision(oldPos);
+	taizo_GameState.pos[0] += (taizo_GameState.pos[0] > 11) ? -1 : (taizo_GameState.pos[0] < 0) ? 1 : 0;
+	taizo_GameState.pos[1] += (taizo_GameState.pos[1] > 11) ? -1 : (taizo_GameState.pos[1] < 0) ? 1 : 0;
 	taizo.velocity = { 0, 0 };
 	Play::DrawObject(taizo);
 }
@@ -149,6 +257,7 @@ void SetupGrid() {
 		}
 	}
 
+	/*
 	for (int i = 0; i < 5; i++) {
 		dirtGrid[i][5].SetState(5);
 	}
@@ -179,11 +288,7 @@ void SetupGrid() {
 	dirtGrid[8][8].SetState(5);
 	dirtGrid[9][8].SetState(5);
 	dirtGrid[10][8].SetState(2);
-
-	//temp
-	//dirtGrid[2][3].SetState(11);
-	//dirtGrid[7][9].SetState(11);
-	//dirtGrid[9][2].SetState(11);
+	*/
 }
 
 void UpdateGrid() {
@@ -195,133 +300,97 @@ void UpdateGrid() {
 	}
 }
 
+int ReadLetter(char ch) {
+	switch (ch) {
+		case '0':
+			return 0;
+		case '1':
+			return 1;
+		case '2':
+			return 2;
+		case '3':
+			return 3;
+		case '4':
+			return 4;
+		case '5':
+			return 5;
+		case '6':
+			return 6;
+		case '7':
+			return 7;
+		case '8':
+			return 8;
+		case '9':
+			return 9;
+		case 'a':
+			return 10;
+		case 'b':
+			return 11;
+		case 'c':
+			return 12;
+		case 'd':
+			return 13;
+		case 'e':
+			return 14;
+		case 'f':
+			return 15;
+		case 'g':
+			return 16;
+		case 'h':
+			return 17;
+		case 'i':
+			return 18;
+		case 'j':
+			return 19;
+		case 'k':
+			return 20;
+		case 'l':
+			return 21;
+		case 'm':
+			return 22;
+		case 'n':
+			return 23;
+		case 'o':
+			return 24;
+		case 'p':
+			return 25;
+		case 'q':
+			return 26;
+		case 'r':
+			return 27;
+		case 's':
+			return 28;
+		case 't':
+			return 29;
+		case 'u':
+			return 30;
+		case 'v':
+			return 31;
+		case 'w':
+			return 32;
+		case 'x':
+			return 33;
+		case 'y':
+			return 34;
+		case 'z':
+			return 35;
+		case '!':
+			return 36;
+		case '.':
+			return 37;
+		case '\'':
+			return 38;
+		case '©':
+			return 39;
+		default:
+			return 0;
+	}
+}
+
 void DrawWord(std::string str, std::string sprite, int xPos, int yPos) {
 	std::reverse(str.begin(), str.end());
 	for (int i = 0; i < str.length(); i++) {
-		int frameNo = 0;
-		switch (str[i]) {
-			case '0':
-				frameNo = 0;
-				break;
-			case '1':
-				frameNo = 1;
-				break;
-			case '2':
-				frameNo = 2;
-				break;
-			case '3':
-				frameNo = 3;
-				break;
-			case '4':
-				frameNo = 4;
-				break;
-			case '5':
-				frameNo = 5;
-				break;
-			case '6':
-				frameNo = 6;
-				break;
-			case '7':
-				frameNo = 7;
-				break;
-			case '8':
-				frameNo = 8;
-				break;
-			case '9':
-				frameNo = 9;
-				break;
-			case 'a':
-				frameNo = 10;
-				break;
-			case 'b':
-				frameNo = 11;
-				break;
-			case 'c':
-				frameNo = 12;
-				break;
-			case 'd':
-				frameNo = 13;
-				break;
-			case 'e':
-				frameNo = 14;
-				break;
-			case 'f':
-				frameNo = 15;
-				break;
-			case 'g':
-				frameNo = 16;
-				break;
-			case 'h':
-				frameNo = 17;
-				break;
-			case 'i':
-				frameNo = 18;
-				break;
-			case 'j':
-				frameNo = 19;
-				break;
-			case 'k':
-				frameNo = 20;
-				break;
-			case 'l':
-				frameNo = 21;
-				break;
-			case 'm':
-				frameNo = 22;
-				break;
-			case 'n':
-				frameNo = 23;
-				break;
-			case 'o':
-				frameNo = 24;
-				break;
-			case 'p':
-				frameNo = 25;
-				break;
-			case 'q':
-				frameNo = 26;
-				break;
-			case 'r':
-				frameNo = 27;
-				break;
-			case 's':
-				frameNo = 28;
-				break;
-			case 't':
-				frameNo = 29;
-				break;
-			case 'u':
-				frameNo = 30;
-				break;
-			case 'v':
-				frameNo = 31;
-				break;
-			case 'w':
-				frameNo = 32;
-				break;
-			case 'x':
-				frameNo = 33;
-				break;
-			case 'y':
-				frameNo = 34;
-				break;
-			case 'z':
-				frameNo = 35;
-				break;
-			case '!':
-				frameNo = 36;
-				break;
-			case '.':
-				frameNo = 37;
-				break;
-			case '\'':
-				frameNo = 38;
-				break;
-			case '©':
-				frameNo = 39;
-				break;
-		}
-
+		int frameNo = ReadLetter(str[i]);
 		Play::DrawSprite(sprite.c_str(), {xPos - 8 * i, yPos}, frameNo);
 	}
 }
@@ -386,6 +455,8 @@ void UpdateRocks() {
 void MainGameEntry(PLAY_IGNORE_COMMAND_LINE) {
 	Play::CreateManager(DISPLAY_WIDTH, DISPLAY_HEIGHT, DISPLAY_SCALE);
 	Play::CreateGameObject(TYPE_PLAYER, { 88, 112 }, 8, "taizoWalkRightA");
+	taizo_GameState.pos[0] = 5;
+	taizo_GameState.pos[1] = 5;
 	SetupGrid();
 	SpawnRocks(); //shouldnt be in here, should be in start level function
 }
