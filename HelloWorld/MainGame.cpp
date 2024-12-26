@@ -160,8 +160,8 @@ void DirtCollision(Point2D oldPos) {
 void MoveTo(Point2D destination) {
 	GameObject& taizo = Play::GetGameObjectByType(TYPE_PLAYER);;
 	Point2D dist = destination - taizo.pos;
-	taizo.pos.x += (dist.x > 0) ? 1 : (dist.x < 0) ? -1 : 0;
-	taizo.pos.y += (dist.y > 0) ? 1 : (dist.y < 0) ? -1 : 0;
+	taizo.pos.x += (dist.x > 0) ? 0.5 : (dist.x < 0) ? -0.5 : 0;
+	taizo.pos.y += (dist.y > 0) ? 0.5 : (dist.y < 0) ? -0.5 : 0;
 
 	taizo_GameState.moving = (taizo.pos != destination);
 }
