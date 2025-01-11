@@ -2,6 +2,8 @@
 #define PLAY_USING_GAMEOBJECT_MANAGER
 #include "Play.h"
 #include <windows.h>
+#include <iostream>
+#include <fstream>
 
 void LogMessage(const char* message) {
 	OutputDebugStringA(message);
@@ -16,8 +18,13 @@ struct GameState {
 	float timer = 0;
 	int spriteId = 0;
 	bool updateTimer = false;
-	int pos[2] = { 0, 0 };
+	int pos[2] = { 5, 5 };
 	bool moving = false;
+	int moveDir = 1; //0 = n, 1 = e, 2 = s, 3 = w
+	bool frameState = false;
+	int massCentre[2] = { 0, 0 };
+	bool digging = true;
+	std::string sprite = "taizoWalk_8";
 };
 
 struct Input {
@@ -43,7 +50,16 @@ enum goType {
 	TYPE_PLAYER,
 	TYPE_DIRT,
 	TYPE_SCORE,
-	TYPE_ROCK
+	TYPE_ROCK,
+	TYPE_POOKA,
+	TYPE_FYGAR
+};
+
+enum levelDataType {
+	pooka,
+	fygar,
+	rock,
+	hole
 };
 
 class Dirt {
@@ -52,12 +68,12 @@ public:
 		layer = 'A';
 		state = 0;
 		goId = 0;
-		//sides = { 0, 0, 0, 0 };
 	}
-	Dirt(char _layer, int _state, int _goId) {
+	Dirt(char _layer, int _state, int _goId, std::vector<int> _pos) {
 		layer = _layer;
 		state = _state;
 		goId = _goId;
+		pos = _pos;
 	}
 	int GetState() {
 		return state;
@@ -68,93 +84,81 @@ public:
 	int GetSide(int dir) {
 		return sides[dir];
 	}
-	void SetState(int _state) {
-		state = _state;
-
-		//STATES
-		// 0 = (0, 0, 0, 0)
-		// 1 = (0, 0, 1, 0)
-		// 2 = (1, 0, 0, 0)
-		// 3 = (0, 1, 0, 0)
-		// 4 = (0, 0, 0, 1)
-		// 5 = (1, 0, 1, 0)
-		// 6 = (0, 1, 0, 1)
-		// 7 = (0, 1, 1, 0)
-		// 8 = (0, 0, 1, 1)
-		// 9 = (1, 1, 0, 0)
-		//10 = (1, 0, 0, 1)
-		//11 = else
+	std::vector<int> GetPos() {
+		return pos;
 	}
-	void SetSide(int axis, bool pos) {
+	void UpdateState() {
+		state = 8 * sides[0] + 4 * sides[1] + 2 * sides[2] + sides[3];
+	}
+	void SetSides(int axis, bool pos) {
 		if (pos) { //axis = 0 > 1, axis = 1 > 2
 			sides[axis + 1] = 1;
-			LogMessage(("| Moving along axis " + std::to_string(axis) + " towards pos, set side " + std::to_string(axis + 1) + " to 1.").c_str());
+			//LogMessage(("| Moving along axis " + std::to_string(axis) + " towards pos, set side " + std::to_string(axis + 1) + " to 1.").c_str());
 		}
 		else { //axis = 0 > 3, axis = 1 > 0
 			sides[((axis + 1) % 2) * 3] = 1;
-			LogMessage(("| Moving along axis " + std::to_string(axis) + " towards neg, set side " + std::to_string(axis * 3) + " to 1.").c_str());
+			//LogMessage(("| Moving along axis " + std::to_string(axis) + " towards neg, set side " + std::to_string(axis * 3) + " to 1.").c_str());
 		}
-		LogMessage(("| sides[0] == " + std::to_string(sides[0])).c_str());
-		LogMessage(("| sides[1] == " + std::to_string(sides[1])).c_str());
-		LogMessage(("| sides[2] == " + std::to_string(sides[2])).c_str());
-		LogMessage(("| sides[3] == " + std::to_string(sides[3])).c_str());
+		//LogMessage(("| sides[0] == " + std::to_string(sides[0])).c_str());
+		//LogMessage(("| sides[1] == " + std::to_string(sides[1])).c_str());
+		//LogMessage(("| sides[2] == " + std::to_string(sides[2])).c_str());
+		//LogMessage(("| sides[3] == " + std::to_string(sides[3])).c_str());
 
-		switch (sides[0] + sides[1] + sides[2] + sides[3]) {
-			case 0:
-				state = 0;
-				break;
-			case 1:
-				state = (sides[2] == 1) ? 1 : (sides[0] == 1) ? 2 : (sides[1] == 1) ? 3 : 4;
-				break;
-			case 2:
-				if (sides[0] == 1 && sides[2] == 1) state = 5;
-				if (sides[1] == 1 && sides[3] == 1) state = 6;
-				if (sides[1] == 1 && sides[2] == 1) state = 7;
-				if (sides[2] == 1 && sides[3] == 1) state = 8;
-				if (sides[0] == 1 && sides[1] == 1) state = 9;
-				if (sides[0] == 1 && sides[3] == 1) state = 10;
-				break;
-			default:
-				state = 11;
-				break;
+		UpdateState();
+		//LogMessage(("| state == " + std::to_string(state)).c_str());
+	}
+	void SetSides(int val) {
+		if (val >= 8) {
+			sides[0] = 1;
+			val -= 8;
 		}
-		LogMessage(("| state == " + std::to_string(state)).c_str());
+		if (val >= 4) {
+			sides[1] = 1;
+			val -= 4;
+		}
+		if (val >= 2) {
+			sides[2] = 1;
+			val -= 2;
+		}
+		if (val >= 1) {
+			sides[3] = 1;
+		}
+		UpdateState();
 	}
 private:
 	char layer;
 	int state;
 	int goId;
 	int sides[4] = { 0, 0, 0, 0 };
+	std::vector<int> pos = { 0, 0 };
 };
 
 std::vector<std::vector<Dirt>> dirtGrid(12, std::vector<Dirt>(12));
 std::vector<int> rocks;
+std::vector<int> enemies;
 
-void GetInputs() {
-	input.w = Play::KeyDown('W');
-	input.a = Play::KeyDown('A');
-	input.s = Play::KeyDown('S');
-	input.d = Play::KeyDown('D');
 
-	//in case multiple keys are down, the priority key will be read as the only key down
-	input.priorityKey = (input.w) ? 'W' : (input.s) ? 'S' : (input.d) ? 'D' : (input.a) ? 'A' : 0;
-}
-
+//current taizo movement
 void DirtCollision(Point2D oldPos) {
 	int oldCoords[2] = { (oldPos.x - 8) / 16, (oldPos.y - 32) / 16 };
 
-	LogMessage(("Moving from (" + std::to_string(oldCoords[0]) + ", " + std::to_string(oldCoords[1]) + ") to (" + std::to_string(taizo_GameState.pos[0]) + ", " + std::to_string(taizo_GameState.pos[1]) + ")").c_str());
+	//LogMessage(("Moving from (" + std::to_string(oldCoords[0]) + ", " + std::to_string(oldCoords[1]) + ") to (" + std::to_string(taizo_GameState.pos[0]) + ", " + std::to_string(taizo_GameState.pos[1]) + ")").c_str());
 
 	int axis = (oldCoords[0] == taizo_GameState.pos[0]) ? 1 : 0;
-	LogMessage(("axis = (" + std::to_string(oldCoords[0]) + " == " + std::to_string(taizo_GameState.pos[0]) + ") : " + std::to_string(axis)).c_str());
+	//LogMessage(("axis = (" + std::to_string(oldCoords[0]) + " == " + std::to_string(taizo_GameState.pos[0]) + ") : " + std::to_string(axis)).c_str());
 
 	bool pos = (oldCoords[axis] < taizo_GameState.pos[axis]);
 
-	LogMessage(("dirtGrid[" + std::to_string(oldCoords[1]) + "][" + std::to_string(oldCoords[0]) + "].SetSide(" + std::to_string(axis) + ", " + std::to_string(pos) + ")").c_str());
-	dirtGrid[oldCoords[1]][oldCoords[0]].SetSide(axis, pos);
+	int rockCollisionNum = 0;
+	for (int i : rocks) rockCollisionNum += (Play::IsColliding(Play::GetGameObjectByType(TYPE_PLAYER), Play::GetGameObject(i))) ? 1 : 0;
 
-	LogMessage(("dirtGrid[" + std::to_string(taizo_GameState.pos[1]) + "][" + std::to_string(taizo_GameState.pos[0]) + "].SetSide(" + std::to_string(axis) + ", " + std::to_string(!pos) + ")").c_str());
-	dirtGrid[taizo_GameState.pos[1]][taizo_GameState.pos[0]].SetSide(axis, !pos);
+	if (rockCollisionNum == 0) {
+		//LogMessage(("dirtGrid[" + std::to_string(oldCoords[1]) + "][" + std::to_string(oldCoords[0]) + "].SetSide(" + std::to_string(axis) + ", " + std::to_string(pos) + ")").c_str());
+		dirtGrid[oldCoords[1]][oldCoords[0]].SetSides(axis, pos);
+
+		//LogMessage(("dirtGrid[" + std::to_string(taizo_GameState.pos[1]) + "][" + std::to_string(taizo_GameState.pos[0]) + "].SetSide(" + std::to_string(axis) + ", " + std::to_string(!pos) + ")").c_str());
+		dirtGrid[taizo_GameState.pos[1]][taizo_GameState.pos[0]].SetSides(axis, !pos);
+	}
 }
 
 void MoveTo(Point2D destination) {
@@ -174,7 +178,7 @@ void UpdateTaizo() {
 
 	Point2D oldPos = taizo.pos;
 	if (!taizo_GameState.moving) {
-		taizo_GameState.moving = true;
+		taizo_GameState.moving = true; //enable for gridlock
 		switch (input.priorityKey) {
 			case 'W':
 				walkState1 = Play::GetSpriteId("taizoWalkUpA");
@@ -204,14 +208,14 @@ void UpdateTaizo() {
 				taizo_GameState.moving = false;
 				break;
 		}
-		if (taizo_GameState.moving && taizo_GameState.pos[0] > -1 && taizo_GameState.pos[0] < 12 && taizo_GameState.pos[1] > -1 && taizo_GameState.pos[1] < 12) DirtCollision(oldPos);
+		if (taizo_GameState.moving && taizo_GameState.pos[0] > -1 && taizo_GameState.pos[0] < 12 && taizo_GameState.pos[1] > -1 && taizo_GameState.pos[1] < 12) {
+			MoveTo(Point2D(taizo_GameState.pos[0] * 16 + 8, taizo_GameState.pos[1] * 16 + 32)); //enable for gridlock
+			DirtCollision(oldPos);
+		}
 	}
-
 	
-
-	//taizo.pos = Point2D(taizo_GameState.pos[0] * 16 + 8, taizo_GameState.pos[1] * 16 + 32);
-	MoveTo(Point2D(taizo_GameState.pos[0] * 16 + 8, taizo_GameState.pos[1] * 16 + 32));
-	//if (taizo_GameState.moving) DirtCollision(oldPos);
+	MoveTo(Point2D(taizo_GameState.pos[0] * 16 + 8, taizo_GameState.pos[1] * 16 + 32)); //enable for gridlock
+	
 	//checks if any other movement key has been input
 	if (walkState1 != -1 && walkState1 != NULL) taizo.spriteId = ((int)(taizo_GameState.timer * 100) % 2 == 1) ? walkState1 : walkState2;
 
@@ -219,7 +223,20 @@ void UpdateTaizo() {
 	taizo_GameState.updateTimer = (walkState1 != -1);
 
 	Play::UpdateGameObject(taizo);
-	taizo.pos = (taizo.pos.x > 184 || taizo.pos.x < 8 || taizo.pos.y > 208 || taizo.pos.y < 32) ? oldPos : taizo.pos; //this is wrong? i dont think it is anymore but maybe
+	//taizo.pos = (taizo.pos.x > 184 || taizo.pos.x < 8 || taizo.pos.y > 208 || taizo.pos.y < 32) ? oldPos : taizo.pos; //this is wrong? i dont think it is anymore but maybe
+	
+	int rockCollisionNum = 0;
+	for (int i : rocks) {
+		rockCollisionNum += (Play::IsColliding(taizo, Play::GetGameObject(i)));
+	}
+
+	if (taizo.pos.x > 184 || taizo.pos.x < 8 || taizo.pos.y > 208 || taizo.pos.y < 32 || rockCollisionNum > 0) {
+		taizo.pos = oldPos;
+		taizo_GameState.pos[1] = (oldPos.y - 32) / 16;
+		taizo_GameState.pos[0] = (oldPos.x - 8) / 16;
+		taizo_GameState.moving = false;
+	}
+
 	//if (taizo.pos != oldPos) DirtCollision(oldPos);
 	taizo_GameState.pos[0] += (taizo_GameState.pos[0] > 11) ? -1 : (taizo_GameState.pos[0] < 0) ? 1 : 0;
 	taizo_GameState.pos[1] += (taizo_GameState.pos[1] > 11) ? -1 : (taizo_GameState.pos[1] < 0) ? 1 : 0;
@@ -227,80 +244,372 @@ void UpdateTaizo() {
 	Play::DrawObject(taizo);
 }
 
-void DrawBorders() {
-	//ALL FOR DEBUGGING, REMOVE IN FINAL PRODUCT
 
-	bool outerRim = false;
-	if (outerRim) {
-		Play::DrawLine({ (int)gameWindow.left, (int)gameWindow.top }, { (int)gameWindow.left, (int)gameWindow.bottom }, Play::cRed);
-		Play::DrawLine({ (int)gameWindow.left, (int)gameWindow.bottom }, { (int)gameWindow.right, (int)gameWindow.bottom }, Play::cRed);
-		Play::DrawLine({ (int)gameWindow.right, (int)gameWindow.bottom }, { (int)gameWindow.right, (int)gameWindow.top }, Play::cRed);
-		Play::DrawLine({ (int)gameWindow.right, (int)gameWindow.top }, { (int)gameWindow.left, (int)gameWindow.top }, Play::cRed);
+
+static void TaizoSprite() {
+	taizo_GameState.sprite = (!taizo_GameState.digging) ? "taizoWalk_8" : "taizoDig_8";
+}
+
+void DirtCollisionRework(Dirt& dirt, int oldPos[2]) {
+	GameObject& taizo = Play::GetGameObjectByType(TYPE_PLAYER);
+
+	//
+	taizo_GameState.digging = (dirt.GetSide((taizo_GameState.moveDir + 2) % 4) == 0);
+	LogMessage(("Focus dirt (" + std::to_string(dirt.GetPos()[0]) + ", " + std::to_string(dirt.GetPos()[1]) + ")").c_str());
+	LogMessage(("dirt.GetSide(" + std::to_string(taizo_GameState.moveDir) + " + 2 % 4) = " + std::to_string(dirt.GetSide((taizo_GameState.moveDir + 2) % 4))).c_str());
+	LogMessage(std::to_string((taizo_GameState.moveDir + 2) % 4).c_str());
+	//
+	
+	int nextPos[2] = { oldPos[0], oldPos[1] };
+	if (taizo_GameState.moveDir % 2 == 0) nextPos[0] -= (taizo_GameState.moveDir == 0) ? -1 : 1;
+	else nextPos[1] -= (taizo_GameState.moveDir == 3) ? -1 : 1;
+
+	nextPos[0] += (nextPos[0] > 11) ? -1 : (nextPos[0] < 0) ? 1 : 0;
+	nextPos[1] += (nextPos[1] > 11) ? -1 : (nextPos[1] < 0) ? 1 : 0;
+
+	int dirtPos[2] = { dirt.GetPos()[0], dirt.GetPos()[1] };
+
+	int sideVal =
+		(taizo_GameState.moveDir == 0) ? 0b1000 :
+		(taizo_GameState.moveDir == 1) ? 0b0100 :
+		(taizo_GameState.moveDir == 2) ? 0b0010 :
+		0b0001;
+
+	if (nextPos[0] == dirtPos[0] && nextPos[1] == dirtPos[1] && !taizo_GameState.digging) {
+		dirtGrid[dirtPos[0]][dirtPos[1]].SetSides(sideVal);
 	}
 
-	bool gridLines = false;
-	if (gridLines) {
-		for (int i = 0; i < 12; i++) {
-			Play::DrawLine({ 16 * i + 8, (int)gameWindow.top }, { 16 * i + 8, (int)gameWindow.bottom }, Play::cOrange);
-			Play::DrawLine({ (int)gameWindow.left, 16 * i + 32 }, { (int)gameWindow.right, 16 * i + 32 }, Play::cOrange);
+	if (taizo_GameState.moveDir % 2 == 0) nextPos[0] += (taizo_GameState.moveDir == 0) ? -1 : 1;
+	else nextPos[1] += (taizo_GameState.moveDir == 3) ? -1 : 1;
+
+	sideVal =
+		(taizo_GameState.moveDir == 0) ? 0b0010 :
+		(taizo_GameState.moveDir == 1) ? 0b0001 :
+		(taizo_GameState.moveDir == 2) ? 0b1000 :
+		0b0100;
+
+	if (nextPos[0] == dirtPos[0] && nextPos[1] == dirtPos[1] && taizo_GameState.digging) {
+		dirtGrid[dirtPos[0]][dirtPos[1]].SetSides(sideVal);
+	}
+}
+
+void OnTaizoMove(int oldPos[2]) {
+	GameObject& taizo = Play::GetGameObjectByType(TYPE_PLAYER);
+
+	for (std::vector<Dirt> i : dirtGrid) {
+		for (Dirt j : i) {
+			if (Play::IsColliding(taizo, Play::GetGameObject(j.GetID()))) {
+				DirtCollisionRework(j, oldPos);
+			}
 		}
 	}
 }
 
-void SetupGrid() {
+void UpdateTaizoRework() {
+	GameObject& taizo = Play::GetGameObjectByType(TYPE_PLAYER);
+	int oldMoveDir = taizo_GameState.moveDir; 
+	int oldCoords[2] = {taizo_GameState.pos[0], taizo_GameState.pos[1]};
+	Point2D oldPos = taizo.pos;
+	
+	taizo_GameState.moving = true;
+
+	
+	switch (input.priorityKey) {
+		case 'W':
+			taizo_GameState.moveDir = 0;
+			taizo.velocity = { 0, -0.75f };
+			//wonky gridlock, improve if time v SO BROKEN
+			if (oldMoveDir % 2 == 1) {
+				//taizo.pos.x = ((((int)taizo.pos.x + taizo_GameState.massCentre[1] - 8) % 16) > 7)
+					//? (taizo.pos.x + (16 - ((int)taizo.pos.x - 8) % 16))
+					//: (taizo.pos.x - (((int)taizo.pos.x - 8) % 16));
+				taizo.pos.x = ((int)(taizo.pos.x + taizo_GameState.massCentre[1] - 8) / 16) * 16 + 8;
+			}
+			break;
+		case 'A':
+			taizo_GameState.moveDir = 3;
+			taizo.velocity = { -0.75f, 0 };
+			//wonky gridlock, improve if time v SO BROKEN
+			if (oldMoveDir % 2 == 0) {
+				//taizo.pos.y = ((((int)taizo.pos.y + taizo_GameState.massCentre[0] - 32) % 16) > 7)
+					//? (taizo.pos.y + (16 - ((int)taizo.pos.y - 32) % 16))
+					//: (taizo.pos.y - (((int)taizo.pos.y - 32) % 16));
+				taizo.pos.y = ((int)(taizo.pos.y + taizo_GameState.massCentre[0] - 32) / 16) * 16 + 32;
+			}
+			break;
+		case 'S':
+			taizo_GameState.moveDir = 2;
+			taizo.velocity = { 0, 0.75f };
+			//wonky gridlock, improve if time v SO BROKEN
+			if (oldMoveDir % 2 == 1) {
+				//taizo.pos.x = ((((int)taizo.pos.x + taizo_GameState.massCentre[1] - 8) % 16) > 7)
+					//? (taizo.pos.x + (16 - ((int)taizo.pos.x - 8) % 16))
+					//: (taizo.pos.x - (((int)taizo.pos.x - 8) % 16));
+				taizo.pos.x = ((int)(taizo.pos.x + taizo_GameState.massCentre[1] - 8) / 16) * 16 + 8;
+			}
+			break;
+		case 'D':
+			taizo_GameState.moveDir = 1;
+			taizo.velocity = { 0.75f, 0 };
+			//wonky gridlock, improve if time v SO BROKEN
+			if (oldMoveDir % 2 == 0) {
+				//taizo.pos.y = ((((int)taizo.pos.y + taizo_GameState.massCentre[0] - 32) % 16) > 7)
+					//? (taizo.pos.y + (16 - ((int)taizo.pos.y - 32) % 16))
+					//: (taizo.pos.y - (((int)taizo.pos.y - 32) % 16));
+				taizo.pos.y = ((int)(taizo.pos.y + taizo_GameState.massCentre[0] - 32) / 16) * 16 + 32;
+			}
+			break;
+		default:
+			taizo_GameState.moving = false;
+	}
+	
+	//animation
+	if (taizo_GameState.moving) {
+		taizo.frame = taizo_GameState.moveDir * 2 + taizo_GameState.frameState;
+
+		taizo_GameState.massCentre[0] =
+			(taizo.frame == 0) ? 8 :
+			(taizo.frame == 1) ? 9 :
+			(taizo.frame == 2) ? 9 :
+			(taizo.frame == 3) ? 9 :
+			(taizo.frame == 4) ? 7 :
+			(taizo.frame == 5) ? 6 :
+			(taizo.frame == 6) ? 9 : 
+			9;
+
+		taizo_GameState.massCentre[1] =
+			(taizo.frame == 0) ? 9 :
+			(taizo.frame == 1) ? 9 :
+			(taizo.frame == 2) ? 7 :
+			(taizo.frame == 3) ? 6 :
+			(taizo.frame == 4) ? 9 :
+			(taizo.frame == 5) ? 9 :
+			(taizo.frame == 6) ? 8 : 
+			9;
+	}
+
+	taizo_GameState.updateTimer = taizo_GameState.moving;
+
+	taizo_GameState.frameState = ((int)(taizo_GameState.timer * 100) % 2 == 1);
+	
+	Play::UpdateGameObject(taizo);
+	taizo.velocity = { 0, 0 };
+
+	//
+	int rockCollisionNum = 0;
+	for (int i : rocks) {
+		rockCollisionNum += (Play::IsColliding(taizo, Play::GetGameObject(i)));
+	}
+
+	if (taizo.pos.x > 184 || taizo.pos.x < 8 || taizo.pos.y > 208 || taizo.pos.y < 32 || rockCollisionNum > 0) {
+		taizo.pos = oldPos;
+		taizo_GameState.pos[1] = (oldPos.y - 32) / 16;
+		taizo_GameState.pos[0] = (oldPos.x - 8) / 16;
+		taizo_GameState.moving = false;
+	}
+	//
+
+	OnTaizoMove(oldCoords);
+
+	taizo_GameState.pos[0] = (int)((taizo.pos.y + taizo_GameState.massCentre[0] - 32) / 16);
+	taizo_GameState.pos[1] = (int)((taizo.pos.x + taizo_GameState.massCentre[1] - 8) / 16);
+
+	//LogMessage(("pos = [" + std::to_string(taizo_GameState.pos[0]) + "][" + std::to_string(taizo_GameState.pos[1]) + "]").c_str());
+
+	//DEBUG CONTROLS
+	if (Play::KeyPressed('I')) {
+		//move up one unit
+		taizo.pos.x = (taizo_GameState.pos[1]) * 16 + 8;
+		taizo.pos.y = (taizo_GameState.pos[0] - 1) * 16 + 32;
+	}
+	if (Play::KeyPressed('J')) {
+		//move left one unit
+		taizo.pos.x = (taizo_GameState.pos[1] - 1) * 16 + 8;
+		taizo.pos.y = (taizo_GameState.pos[0]) * 16 + 32;
+	}
+	if (Play::KeyPressed('K')) {
+		//move down one unit
+		taizo.pos.x = (taizo_GameState.pos[1]) * 16 + 8;
+		taizo.pos.y = (taizo_GameState.pos[0] + 1) * 16 + 32;
+	}
+	if (Play::KeyPressed('L')) {
+		//move right one unit
+		taizo.pos.x = (taizo_GameState.pos[1] + 1) * 16 + 8;
+		taizo.pos.y = (taizo_GameState.pos[0]) * 16 + 32;
+	}
+	if (Play::KeyPressed('M')) {
+		//recenter
+		taizo.pos.x = (taizo_GameState.pos[1]) * 16 + 8;
+		taizo.pos.y = (taizo_GameState.pos[0]) * 16 + 32;
+	}
+
+	TaizoSprite();
+	taizo.spriteId = Play::GetSpriteId(taizo_GameState.sprite.c_str());
+	Play::DrawObject(taizo);
+}
+
+
+
+
+
+
+//LEVEL START FUNCTIONS
+//these functions run once at the beginning of each level
+
+static void SetupGrid() {
+	//Destroy all existing dirt GameObjects
+	if (Play::GetGameObjectByType(TYPE_DIRT).type != -1) {
+		for (int i : Play::CollectGameObjectIDsByType(TYPE_DIRT)) {
+			Play::DestroyGameObject(i);
+		}
+	}
+
+	//Fill a 12x12 grid with dirt objects
 	for (int i = 0; i < 12; i++) {
 		for (int j = 0; j < 12; j++) {
-			if (i < 3) dirtGrid[i][j] = Dirt('A', 0, Play::CreateGameObject(TYPE_DIRT, { 16 * j + 8, 16 * i + 32 }, 8, "dirtA")); 
-			else if (i < 6) dirtGrid[i][j] = Dirt('B', 0, Play::CreateGameObject(TYPE_DIRT, { 16 * j + 8, 16 * i + 32 }, 8, "dirtB"));
-			else if (i < 9) dirtGrid[i][j] = Dirt('C', 0, Play::CreateGameObject(TYPE_DIRT, { 16 * j + 8, 16 * i + 32 }, 8, "dirtC"));
-			else dirtGrid[i][j] = Dirt('D', 0, Play::CreateGameObject(TYPE_DIRT, { 16 * j + 8, 16 * i + 32 }, 8, "dirtD"));
+			if (i < 3) dirtGrid[i][j] = Dirt('A', 0, Play::CreateGameObject(TYPE_DIRT, { 16 * j + 8, 16 * i + 32 }, 8, "dirtA"), { i, j });
+			else if (i < 6) dirtGrid[i][j] = Dirt('B', 0, Play::CreateGameObject(TYPE_DIRT, { 16 * j + 8, 16 * i + 32 }, 8, "dirtB"), { i, j });
+			else if (i < 9) dirtGrid[i][j] = Dirt('C', 0, Play::CreateGameObject(TYPE_DIRT, { 16 * j + 8, 16 * i + 32 }, 8, "dirtC"), { i, j });
+			else dirtGrid[i][j] = Dirt('D', 0, Play::CreateGameObject(TYPE_DIRT, { 16 * j + 8, 16 * i + 32 }, 8, "dirtD"), { i, j });
 		}
 	}
-
-	/*
-	for (int i = 0; i < 5; i++) {
-		dirtGrid[i][5].SetState(5);
-	}
-	dirtGrid[5][4].SetState(3);
-	dirtGrid[5][5].SetState(11);
-	dirtGrid[5][6].SetState(4);
-
-	//left pooka
-	dirtGrid[1][1].SetState(1);
-	dirtGrid[2][1].SetState(5);
-	dirtGrid[3][1].SetState(5);
-	dirtGrid[4][1].SetState(2);
-
-	//fygar
-	dirtGrid[7][1].SetState(3);
-	dirtGrid[7][2].SetState(6);
-	dirtGrid[7][3].SetState(6);
-	dirtGrid[7][4].SetState(4);
-
-	//top right pooka
-	dirtGrid[1][8].SetState(3);
-	dirtGrid[1][9].SetState(6);
-	dirtGrid[1][10].SetState(4);
-
-	//bottom right pooka
-	dirtGrid[6][8].SetState(1);
-	dirtGrid[7][8].SetState(5);
-	dirtGrid[8][8].SetState(5);
-	dirtGrid[9][8].SetState(5);
-	dirtGrid[10][8].SetState(2);
-	*/
 }
 
-void UpdateGrid() {
+static void SpawnEnemy(levelDataType dataType, int y, int x) {
+	//LogMessage(("Spawned " + std::to_string(dataType) +" at position (" + std::to_string(y) + ", " + std::to_string(x) + ")").c_str());
+	int type = (dataType == pooka) ? TYPE_POOKA : TYPE_FYGAR;
+	std::string sprite = (dataType == pooka) ? "pooka_8" : "fygar_14";
+	enemies.push_back(Play::CreateGameObject(type, { x * 16 + 8, y * 16 + 32 }, 8, sprite.c_str()));
+}
+
+static void SpawnRock(int y, int x) {
+	rocks.push_back(Play::CreateGameObject(TYPE_ROCK, { x * 16 + 8, y * 16 + 32 }, 8, "rock_4"));
+}
+
+static int ReadData(levelDataType dataType, std::string levelData, int pointer) {
+	int count = levelData[pointer] * 16;
+	count -= (count > 912) ? 880 : 768;
+	pointer++;
+	count += (levelData[pointer] > 57) ? levelData[pointer] - 55 : levelData[pointer] - 48;
+
+	//LogMessage(("count = " + std::to_string(count)).c_str());
+
+	pointer += 2;
+
+	for (int i = 0; i < count; i++) {
+		//LogMessage(("Pointer = " + std::to_string(pointer)).c_str());
+
+		int y = levelData[pointer];
+		int x = levelData[pointer + 1];
+		y -= (y > 57) ? 55 : 48;
+		x -= (x > 57) ? 55 : 48;
+
+		switch (dataType) {
+			case pooka:
+			case fygar:
+				SpawnEnemy(dataType, y, x);
+				break;
+			case rock:
+				SpawnRock(y, x);
+				break;
+			case hole:
+				int state = levelData[pointer + 2];
+				state -= (state > 57) ? 55 : 48;
+				dirtGrid[y][x].SetSides(state);
+				pointer++;
+		}
+		pointer += 3;
+	}
+
+	return pointer;
+}
+
+static void LevelSetup() {
+	//1. open levelData
+	std::ifstream levelDataF("dd_levelData.txt");
+	std::string levelData;
+	for (int i = 0; i <= roundNo; i++) {
+		std::getline(levelDataF, levelData);
+	}
+	int pointer = 0;
+
+	//LogMessage(("levelData > " + levelData).c_str());
+
+	//2. setup/reset grid
+	SetupGrid();
+
+	//3. create pookas, fygars, rocks and holes
+	levelDataType ldArr[4] = { pooka, fygar, rock, hole };
+	for (levelDataType i : ldArr) {
+		pointer = ReadData(i, levelData, pointer);
+	}
+
+	//4. create taizo
+	if (Play::GetGameObjectByType(TYPE_PLAYER).type != -1) {
+		Play::DestroyGameObjectsByType(TYPE_PLAYER);
+	}
+	int taizoId = Play::CreateGameObject(TYPE_PLAYER, { 88, 112 }, 8, "taizoWalk_8");
+	Play::GetGameObject(taizoId).frame = 2;
+	taizo_GameState.pos[0] = 5;
+	taizo_GameState.pos[1] = 5;
+}
+
+
+
+//GENERAL UPDATE FUNCTIONS
+//these functions run every frame to handle game mechanics
+
+static void GetInputs() {
+	input.w = Play::KeyDown('W');
+	input.a = Play::KeyDown('A');
+	input.s = Play::KeyDown('S');
+	input.d = Play::KeyDown('D');
+
+	//in case multiple keys are down, the priority key will be read as the only key down
+	input.priorityKey = (input.w) ? 'W' : (input.s) ? 'S' : (input.d) ? 'D' : (input.a) ? 'A' : 0;
+}
+
+
+
+//DRAWING FUNCTIONS
+//these functions run every frame to display sprites/objects
+
+static void DrawGrid() {
 	for (int i = 0; i < 12; i++) {
 		for (int j = 0; j < 12; j++) {
 			Play::DrawObject(Play::GetGameObject(dirtGrid[j][i].GetID()));
-			Play::DrawSprite("dirtOverlay_12", Play::GetGameObject(dirtGrid[j][i].GetID()).pos, dirtGrid[j][i].GetState());
+			Play::DrawSprite("dirtOverlay_16", Play::GetGameObject(dirtGrid[j][i].GetID()).pos, dirtGrid[j][i].GetState());
 		}
 	}
 }
 
-int ReadLetter(char ch) {
+static void DrawRocks() {
+	for (int i : rocks) {
+		Play::DrawObject(Play::GetGameObject(i));
+	}
+}
+
+static void DrawEnemies() {
+	for (int i : enemies) {
+		Play::DrawObject(Play::GetGameObject(i));
+	}
+}
+
+static void DrawFlowers() {
+	for (int i = 0; i < roundNo / 10; i++) {
+		if (i > 11) break;
+		int frameNo = ((roundNo / 10) % 2) + 1;
+		if (i % 2 == 1) frameNo = (frameNo == 1) ? 2 : 1;
+		Play::DrawSprite("ddFlower_3", { 184 - 16 * i, 9 }, frameNo);
+	}
+	for (int i = 0; i < roundNo % 10; i++) {
+		if (i + roundNo / 10 > 11) break;
+		Play::DrawSprite("ddFlower_3", { 184 - 16 * (i + roundNo / 10), 9 }, 0);
+	}
+}
+
+static int ReadLetter(char ch) {
+	//Utility function used by DrawWord() to convert char into sprite frame number
 	switch (ch) {
 		case '0':
 			return 0;
@@ -387,28 +696,16 @@ int ReadLetter(char ch) {
 	}
 }
 
-void DrawWord(std::string str, std::string sprite, int xPos, int yPos) {
+static void DrawWord(std::string str, std::string sprite, int xPos, int yPos) {
+	//Utility function used by DrawUI() to convert strings into letter sprites
 	std::reverse(str.begin(), str.end());
 	for (int i = 0; i < str.length(); i++) {
 		int frameNo = ReadLetter(str[i]);
-		Play::DrawSprite(sprite.c_str(), {xPos - 8 * i, yPos}, frameNo);
+		Play::DrawSprite(sprite.c_str(), { xPos - 8 * i, yPos }, frameNo);
 	}
 }
 
-void DrawFlowers() {
-	for (int i = 0; i < roundNo / 10; i++) {
-		if (i > 11) break;
-		int frameNo = ((roundNo / 10) % 2) + 1;
-		if (i % 2 == 1) frameNo = (frameNo == 1) ? 2 : 1;
-		Play::DrawSprite("ddFlower_3", { 184 - 16 * i, 9 }, frameNo);
-	}
-	for (int i = 0; i < roundNo % 10; i++) {
-		if (i + roundNo / 10 > 11) break;
-		Play::DrawSprite("ddFlower_3", { 184 - 16 * (i + roundNo / 10), 9 }, 0);
-	}
-}
-
-void UpdateUI() {
+static void DrawUI() {
 	//HI-
 	DrawWord("hi", "ddTextRed_40", 208, 16);
 	Play::DrawLine({ 218, 19 }, { 222, 19 }, Play::cRed);
@@ -430,50 +727,77 @@ void UpdateUI() {
 
 	//round number
 	DrawWord(std::to_string(roundNo), "ddTextWhite_40", 240, 208);
+}
+
+static void DrawBorders() {
+	//ALL FOR DEBUGGING, REMOVE IN FINAL PRODUCT
+
+	bool outerRim = false;
+	if (outerRim) {
+		Play::DrawLine({ (int)gameWindow.left, (int)gameWindow.top }, { (int)gameWindow.left, (int)gameWindow.bottom }, Play::cRed);
+		Play::DrawLine({ (int)gameWindow.left, (int)gameWindow.bottom }, { (int)gameWindow.right, (int)gameWindow.bottom }, Play::cRed);
+		Play::DrawLine({ (int)gameWindow.right, (int)gameWindow.bottom }, { (int)gameWindow.right, (int)gameWindow.top }, Play::cRed);
+		Play::DrawLine({ (int)gameWindow.right, (int)gameWindow.top }, { (int)gameWindow.left, (int)gameWindow.top }, Play::cRed);
+	}
+
+	bool gridLines = true;
+	if (gridLines) {
+		for (int i = 0; i < 12; i++) {
+			Play::DrawLine({ 16 * i + 8, (int)gameWindow.top }, { 16 * i + 8, (int)gameWindow.bottom }, Play::cOrange);
+			Play::DrawLine({ (int)gameWindow.left, 16 * i + 32 }, { (int)gameWindow.right, 16 * i + 32 }, Play::cOrange);
+		}
+	}
+}
+
+static void DrawEverything() {
+	Play::ClearDrawingBuffer(Play::cBlack);
+	//DRAW ORDER
+	//dirt and overlay
+	DrawGrid();
+
+	//rocks
+	DrawRocks();
+
+	//enemies
+	DrawEnemies();
+
+	//taizo
+	UpdateTaizoRework(); //replace with drawing function later
 
 	//flowers
 	DrawFlowers();
+
+	//ui
+	DrawUI();
+
+	//debug borders
+	//DrawBorders();
+
+	//Play::DrawLine({ 0, 0 }, Play::GetGameObjectByType(TYPE_PLAYER).pos + Point2D(taizo_GameState.massCentre[1], taizo_GameState.massCentre[0]), Play::cMagenta);
+
+	Play::PresentDrawingBuffer();
 }
 
-void SpawnRocks() {
-	for (int i = 0; i < 3; i++) {
-		rocks.push_back(Play::CreateGameObject(TYPE_ROCK, { -16, -16 }, 8, "rock_4"));
-	}
 
-	Play::GetGameObject(rocks[0]).pos = { 2 * 16 + 8, 3 * 16 + 32 };
-	Play::GetGameObject(rocks[1]).pos = { 7 * 16 + 8, 9 * 16 + 32 };
-	Play::GetGameObject(rocks[2]).pos = { 9 * 16 + 8, 2 * 16 + 32 };
-}
 
-void UpdateRocks() {
-	for (int i : rocks) {
-		Play::DrawObject(Play::GetGameObject(i));
-	}
-}
+
 
 // The entry point for a PlayBuffer program
 void MainGameEntry(PLAY_IGNORE_COMMAND_LINE) {
 	Play::CreateManager(DISPLAY_WIDTH, DISPLAY_HEIGHT, DISPLAY_SCALE);
-	Play::CreateGameObject(TYPE_PLAYER, { 88, 112 }, 8, "taizoWalkRightA");
-	taizo_GameState.pos[0] = 5;
-	taizo_GameState.pos[1] = 5;
-	SetupGrid();
-	SpawnRocks(); //shouldnt be in here, should be in start level function
+	
+	
+	LevelSetup();
 }
 
 // Called by PlayBuffer every frame (60 times a second!)
 bool MainGameUpdate(float elapsedTime) {
 	if (taizo_GameState.updateTimer) taizo_GameState.timer += elapsedTime;
 	highScore = (score > highScore) ? score : highScore;
-	Play::ClearDrawingBuffer(Play::cBlack);
 	GetInputs();
-	UpdateGrid();
-	UpdateTaizo();
-	DrawBorders();
-	UpdateUI();
-	UpdateRocks();
+	DrawEverything();
+	//DrawBorders();
 	roundNo += (Play::KeyPressed(VK_SPACE)) ? 1 : 0;
-	Play::PresentDrawingBuffer();
 	return Play::KeyDown(VK_ESCAPE);
 }
 
@@ -482,51 +806,3 @@ int MainGameExit(void) {
 	Play::DestroyManager();
 	return PLAY_OK;
 }
-
-//l1 rock locations 
-// [2][3]
-// [7][9]
-// [9][2]
-
-/*
-*  0- 0
-*  1- 1
-*  2- 2
-*  3- 3
-*  4- 4
-*  5- 5
-*  6- 6
-*  7- 7
-*  8- 8
-*  9- 9
-* 10- a
-* 11- b
-* 12- c
-* 13- d
-* 14- e
-* 15- f
-* 16- g
-* 17- h
-* 18- i
-* 19- j
-* 20- k
-* 21- l
-* 22- m
-* 23- n
-* 24- o
-* 25- p
-* 26- q
-* 27- r
-* 28- s
-* 29- t
-* 30- u
-* 31- v
-* 32- w
-* 33- x
-* 34- y
-* 35- z
-* 36- !
-* 37- .
-* 38- '
-* 39- ©
-*/
