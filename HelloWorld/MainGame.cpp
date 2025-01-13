@@ -99,13 +99,8 @@ public:
 			sides[((axis + 1) % 2) * 3] = 1;
 			//LogMessage(("| Moving along axis " + std::to_string(axis) + " towards neg, set side " + std::to_string(axis * 3) + " to 1.").c_str());
 		}
-		//LogMessage(("| sides[0] == " + std::to_string(sides[0])).c_str());
-		//LogMessage(("| sides[1] == " + std::to_string(sides[1])).c_str());
-		//LogMessage(("| sides[2] == " + std::to_string(sides[2])).c_str());
-		//LogMessage(("| sides[3] == " + std::to_string(sides[3])).c_str());
 
 		UpdateState();
-		//LogMessage(("| state == " + std::to_string(state)).c_str());
 	}
 	void SetSides(int val) {
 		if (val >= 8) {
@@ -164,10 +159,8 @@ void DirtCollision(Point2D oldPos) {
 	for (int i : rocks) rockCollisionNum += (Play::IsColliding(Play::GetGameObjectByType(TYPE_PLAYER), Play::GetGameObject(i))) ? 1 : 0;
 
 	if (rockCollisionNum == 0) {
-		//LogMessage(("dirtGrid[" + std::to_string(oldCoords[1]) + "][" + std::to_string(oldCoords[0]) + "].SetSide(" + std::to_string(axis) + ", " + std::to_string(pos) + ")").c_str());
 		dirtGrid[oldCoords[1]][oldCoords[0]].SetSides(axis, pos);
 
-		//LogMessage(("dirtGrid[" + std::to_string(taizo_GameState.pos[1]) + "][" + std::to_string(taizo_GameState.pos[0]) + "].SetSide(" + std::to_string(axis) + ", " + std::to_string(!pos) + ")").c_str());
 		dirtGrid[taizo_GameState.pos[1]][taizo_GameState.pos[0]].SetSides(axis, !pos);
 	}
 }
@@ -265,7 +258,7 @@ void DirtCollisionRework(Dirt& dirt, int oldPos[2]) {
 	GameObject& taizo = Play::GetGameObjectByType(TYPE_PLAYER);
 
 	//
-	taizo_GameState.digging = (dirt.GetSide((taizo_GameState.moveDir + 2) % 4) == 0);
+	taizo_GameState.digging = (dirt.GetSide((taizo_GameState.moveDir + 2) % 4) == 0) ? true : false;
 	LogMessage(("Focus dirt (" + std::to_string(dirt.GetPos()[0]) + ", " + std::to_string(dirt.GetPos()[1]) + ")").c_str());
 	LogMessage(("dirt.GetSide(" + std::to_string(taizo_GameState.moveDir) + " + 2 % 4) = " + std::to_string(dirt.GetSide((taizo_GameState.moveDir + 2) % 4))).c_str());
 	LogMessage(std::to_string((taizo_GameState.moveDir + 2) % 4).c_str());
@@ -307,9 +300,10 @@ void DirtCollisionRework(Dirt& dirt, int oldPos[2]) {
 void OnTaizoMove(int oldPos[2]) {
 	GameObject& taizo = Play::GetGameObjectByType(TYPE_PLAYER);
 
+	taizo_GameState.digging = false;
 	for (std::vector<Dirt> i : dirtGrid) {
 		for (Dirt j : i) {
-			if (Play::IsColliding(taizo, Play::GetGameObject(j.GetID()))) {
+			if (Play::IsColliding(taizo, Play::GetGameObject(j.GetID())) && !taizo_GameState.digging) {
 				DirtCollisionRework(j, oldPos);
 			}
 		}
@@ -329,44 +323,28 @@ void UpdateTaizoRework() {
 		case 'W':
 			taizo_GameState.moveDir = 0;
 			taizo.velocity = { 0, -0.75f };
-			//wonky gridlock, improve if time v SO BROKEN
 			if (oldMoveDir % 2 == 1) {
-				//taizo.pos.x = ((((int)taizo.pos.x + taizo_GameState.massCentre[1] - 8) % 16) > 7)
-					//? (taizo.pos.x + (16 - ((int)taizo.pos.x - 8) % 16))
-					//: (taizo.pos.x - (((int)taizo.pos.x - 8) % 16));
 				taizo.pos.x = ((int)(taizo.pos.x + taizo_GameState.massCentre[1] - 8) / 16) * 16 + 8;
 			}
 			break;
 		case 'A':
 			taizo_GameState.moveDir = 3;
 			taizo.velocity = { -0.75f, 0 };
-			//wonky gridlock, improve if time v SO BROKEN
 			if (oldMoveDir % 2 == 0) {
-				//taizo.pos.y = ((((int)taizo.pos.y + taizo_GameState.massCentre[0] - 32) % 16) > 7)
-					//? (taizo.pos.y + (16 - ((int)taizo.pos.y - 32) % 16))
-					//: (taizo.pos.y - (((int)taizo.pos.y - 32) % 16));
 				taizo.pos.y = ((int)(taizo.pos.y + taizo_GameState.massCentre[0] - 32) / 16) * 16 + 32;
 			}
 			break;
 		case 'S':
 			taizo_GameState.moveDir = 2;
 			taizo.velocity = { 0, 0.75f };
-			//wonky gridlock, improve if time v SO BROKEN
 			if (oldMoveDir % 2 == 1) {
-				//taizo.pos.x = ((((int)taizo.pos.x + taizo_GameState.massCentre[1] - 8) % 16) > 7)
-					//? (taizo.pos.x + (16 - ((int)taizo.pos.x - 8) % 16))
-					//: (taizo.pos.x - (((int)taizo.pos.x - 8) % 16));
 				taizo.pos.x = ((int)(taizo.pos.x + taizo_GameState.massCentre[1] - 8) / 16) * 16 + 8;
 			}
 			break;
 		case 'D':
 			taizo_GameState.moveDir = 1;
 			taizo.velocity = { 0.75f, 0 };
-			//wonky gridlock, improve if time v SO BROKEN
 			if (oldMoveDir % 2 == 0) {
-				//taizo.pos.y = ((((int)taizo.pos.y + taizo_GameState.massCentre[0] - 32) % 16) > 7)
-					//? (taizo.pos.y + (16 - ((int)taizo.pos.y - 32) % 16))
-					//: (taizo.pos.y - (((int)taizo.pos.y - 32) % 16));
 				taizo.pos.y = ((int)(taizo.pos.y + taizo_GameState.massCentre[0] - 32) / 16) * 16 + 32;
 			}
 			break;
@@ -842,3 +820,4 @@ int MainGameExit(void) {
 	Play::DestroyManager();
 	return PLAY_OK;
 }
+
