@@ -133,6 +133,17 @@ private:
 	std::vector<int> pos = { 0, 0 };
 };
 
+class Enemy {
+public:
+	void SetTargetPos(int _posX, int _posY) {
+		targetPos = { _posX, _posY };
+	}
+private:
+	std::vector<int> pos = { 0, 0 };
+	std::vector<int> targetPos = { 0, 0 };
+	bool moving = false;
+};
+
 std::vector<std::vector<Dirt>> dirtGrid(12, std::vector<Dirt>(12));
 std::vector<int> rocks;
 std::vector<int> enemies;
@@ -569,6 +580,33 @@ static void GetInputs() {
 	input.priorityKey = (input.w) ? 'W' : (input.s) ? 'S' : (input.d) ? 'D' : (input.a) ? 'A' : 0;
 }
 
+static void EnemyAI(int goID) {
+	//find valid directions to move
+	int canMove = 0b0000;
+
+	if (true) { //change to read if up valid
+		canMove += 8;
+	}
+
+	if (true) { //change to read if right valid
+		canMove += 4;
+	}
+
+	if (true) { //change to read if down valid
+		canMove += 2;
+	}
+
+	if (true) { //change to read if left valid
+		canMove += 1;
+	}
+}
+
+static void SelectEnemies() {
+	for (int i : enemies) {
+		EnemyAI(i);
+	}
+}
+
 
 
 //DRAWING FUNCTIONS
@@ -786,7 +824,6 @@ static void DrawEverything() {
 void MainGameEntry(PLAY_IGNORE_COMMAND_LINE) {
 	Play::CreateManager(DISPLAY_WIDTH, DISPLAY_HEIGHT, DISPLAY_SCALE);
 	
-	
 	LevelSetup();
 }
 
@@ -796,7 +833,6 @@ bool MainGameUpdate(float elapsedTime) {
 	highScore = (score > highScore) ? score : highScore;
 	GetInputs();
 	DrawEverything();
-	//DrawBorders();
 	roundNo += (Play::KeyPressed(VK_SPACE)) ? 1 : 0;
 	return Play::KeyDown(VK_ESCAPE);
 }
