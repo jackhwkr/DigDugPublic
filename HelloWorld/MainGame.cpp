@@ -1,9 +1,23 @@
+//REMAINING TASKS
+//fix behind digging
+//fix turning up and left
+//add score
+//add rock
+//add enemy player interactions
+//add player attacks
+//IF TIME
+//add ghosting
+//add more levels
+
+
+
 #define PLAY_IMPLEMENTATION
 #define PLAY_USING_GAMEOBJECT_MANAGER
 #include "Play.h"
 #include <windows.h>
 #include <iostream>
 #include <fstream>
+#include <cmath>
 
 void LogMessage(const char* message) {
 	OutputDebugStringA(message);
@@ -42,6 +56,7 @@ Input input;
 int score = 0;
 int highScore = 10000;
 int roundNo = 1;
+float timer = 0;
 
 RECT gameWindow = { 8, 32, 199, 223 };
 
@@ -130,18 +145,64 @@ private:
 
 class Enemy {
 public:
+	Enemy(int _id, int _type) {
+		id = _id;
+		type = _type;
+	}
 	void SetTargetPos(int _posX, int _posY) {
 		targetPos = { _posX, _posY };
 	}
+	void SetVelocity(int moveDir) {
+		velocity[0] = (moveDir == 3) ? -1 : (moveDir == 1) ? 1 : 0;
+		velocity[1] = (moveDir == 0) ? -1 : (moveDir == 2) ? 1 : 0;
+	}
+	void SetVelocity(int _velX, int _velY) {
+		velocity[0] = _velX;
+		velocity[1] = _velY;
+	}
+	void SetAxis(int _axis) {
+		axis = _axis;
+	}
+	void SetFacing(int _facing) {
+		facing = _facing;
+	}
+	int GetID() {
+		return id;
+	}
+	int GetType() {
+		return type;
+	}
+	std::vector<int> GetTargetPos() {
+		return targetPos;
+	}
+	int GetVelocity(int num) {
+		return velocity[num];
+	}
+	int GetAxis() {
+		return axis;
+	}
+	bool GetFrameState() {
+		return frameState;
+	}
+	int GetFacing() {
+		return facing;
+	}
+	void UpdateFrameState() {
+		frameState = ((int)(timer * 3) % 2 == 1);
+	}
 private:
-	std::vector<int> pos = { 0, 0 };
+	int id;
+	int type; //4 = pooka, 5 = fygar
 	std::vector<int> targetPos = { 0, 0 };
-	bool moving = false;
+	int velocity[2] = { 0, 0 };
+	int axis = 0;
+	bool frameState = false;
+	int facing = 1;
 };
 
 std::vector<std::vector<Dirt>> dirtGrid(12, std::vector<Dirt>(12));
 std::vector<int> rocks;
-std::vector<int> enemies;
+std::vector<Enemy> enemies;
 
 
 //current taizo movement
@@ -259,9 +320,9 @@ void DirtCollisionRework(Dirt& dirt, int oldPos[2]) {
 
 	//
 	taizo_GameState.digging = (dirt.GetSide((taizo_GameState.moveDir + 2) % 4) == 0) ? true : false;
-	LogMessage(("Focus dirt (" + std::to_string(dirt.GetPos()[0]) + ", " + std::to_string(dirt.GetPos()[1]) + ")").c_str());
-	LogMessage(("dirt.GetSide(" + std::to_string(taizo_GameState.moveDir) + " + 2 % 4) = " + std::to_string(dirt.GetSide((taizo_GameState.moveDir + 2) % 4))).c_str());
-	LogMessage(std::to_string((taizo_GameState.moveDir + 2) % 4).c_str());
+	//(("Focus dirt (" + std::to_string(dirt.GetPos()[0]) + ", " + std::to_string(dirt.GetPos()[1]) + ")").c_str());
+	//LogMessage(("dirt.GetSide(" + std::to_string(taizo_GameState.moveDir) + " + 2 % 4) = " + std::to_string(dirt.GetSide((taizo_GameState.moveDir + 2) % 4))).c_str());
+	//LogMessage(std::to_string((taizo_GameState.moveDir + 2) % 4).c_str());
 	//
 	
 	int nextPos[2] = { oldPos[0], oldPos[1] };
@@ -468,7 +529,8 @@ static void SpawnEnemy(levelDataType dataType, int y, int x) {
 	//LogMessage(("Spawned " + std::to_string(dataType) +" at position (" + std::to_string(y) + ", " + std::to_string(x) + ")").c_str());
 	int type = (dataType == pooka) ? TYPE_POOKA : TYPE_FYGAR;
 	std::string sprite = (dataType == pooka) ? "pooka_8" : "fygar_14";
-	enemies.push_back(Play::CreateGameObject(type, { x * 16 + 8, y * 16 + 32 }, 8, sprite.c_str()));
+	enemies.push_back(Enemy(Play::CreateGameObject(type, { x * 16 + 8, y * 16 + 32 }, 8, sprite.c_str()), type));
+	//EnemyPathfind(enemies.size() - 1);
 }
 
 static void SpawnRock(int y, int x) {
@@ -558,29 +620,132 @@ static void GetInputs() {
 	input.priorityKey = (input.w) ? 'W' : (input.s) ? 'S' : (input.d) ? 'D' : (input.a) ? 'A' : 0;
 }
 
-static void EnemyAI(int goID) {
-	//find valid directions to move
-	int canMove = 0b0000;
+static void EnemyPathfind(int enemyID) {
+	Enemy& enemy = enemies[enemyID];
+	int goID = enemy.GetID();
 
-	if (true) { //change to read if up valid
-		canMove += 8;
+	//Find all dirt objects colliding with enemy
+	std::vector<int> collidedDirt = { };
+
+	for (int i = 0; i < 12; i++) {
+		for (int j = 0; j < 12; j++) {
+			if (Play::IsColliding(Play::GetGameObject(goID), Play::GetGameObject(dirtGrid[j][i].GetID()))) {
+				collidedDirt.push_back(dirtGrid[j][i].GetID());
+			}
+		}
 	}
 
-	if (true) { //change to read if right valid
-		canMove += 4;
+	//For each dirt object colliding with enemy, check state
+	std::vector<int> cdStates = { };
+
+	for (int i : collidedDirt) {
+		int y = (Play::GetGameObject(i).pos.y - 32) / 16;
+		int x = (Play::GetGameObject(i).pos.x - 8) / 16;
+
+		cdStates.push_back(dirtGrid[y][x].GetState());
 	}
 
-	if (true) { //change to read if down valid
-		canMove += 2;
+	//Check which directions enemy can move in
+	int moveDirections = 0b0000;
+
+	for (int i : cdStates) {
+		for (int j = 0; j < 4; j++) {
+			if ((i >> j) % 2 == 1 && (moveDirections >> j) % 2 == 0) {
+				moveDirections += pow(2, j);
+			}
+		}
 	}
 
-	if (true) { //change to read if left valid
-		canMove += 1;
+	//Pick a random direction from moveDirections
+	int moveCount = 0;
+	for (int i = 0; i < 4; i++) {
+		moveCount += ((moveDirections >> i) % 2);
+	}
+
+	if (moveCount == 0) return;
+
+	int rng = Play::RandomRoll(moveCount);
+	int moveDir = 0;
+	int it = 0;
+	for (int i = 0; i < 4; i++) {
+		it += ((moveDirections >> i) % 2);
+		if (rng == it) {
+			moveDir = 3 - i;
+			break;
+		}
+	}
+
+	//Movement direction has been picked, square root of which is stored in moveDir
+	//Find furthest point in direction selected
+	int targetPosX = 0;
+	int targetPosY = 0;
+
+	for (int i : collidedDirt) {
+		int y = (Play::GetGameObject(i).pos.y - 32) / 16;
+		int x = (Play::GetGameObject(i).pos.x - 8) / 16;
+		targetPosX = (Play::GetGameObject(i).pos.x - 8) / 16;
+		targetPosY = (Play::GetGameObject(i).pos.y - 32) / 16;
+	}
+
+	bool targetFound = false;
+	do {
+		//Move target coords in move direction
+		switch (moveDir) {
+		case 0: // up
+			targetPosY -= 1;
+			break;
+		case 1: // right
+			targetPosX += 1;
+			break;
+		case 2: // down
+			targetPosY += 1;
+			break;
+		case 3: // left
+			targetPosX -= 1;
+			break;
+		}
+
+		//Check if target is reached
+		targetFound = (dirtGrid[targetPosY][targetPosX].GetSide(moveDir) == 0);
+	} while (!targetFound);
+
+	enemy.SetTargetPos(targetPosX * 16 + 8, targetPosY * 16 + 32);
+	enemy.SetVelocity(moveDir);
+	enemy.SetAxis((moveDir + 1) % 2);
+}
+
+static void EnemyAI(int enemyID) {
+	Enemy& enemy = enemies[enemyID];
+	GameObject& goEnemy = Play::GetGameObject(enemy.GetID());
+
+	enemy.UpdateFrameState();
+
+	if (enemy.GetVelocity(0) == 0 && enemy.GetVelocity(1) == 0) EnemyPathfind(enemyID);
+
+	goEnemy.velocity = { enemy.GetVelocity(0) * 0.75f, enemy.GetVelocity(1) * 0.75f };
+
+	if (enemy.GetVelocity(0) != 0) {
+		int facing = (enemy.GetVelocity(0) == -1) ? 3 : 1;
+		enemy.SetFacing(facing);
+	}
+
+	int faceMod = (enemy.GetType() == TYPE_POOKA) ? 3 : 6;
+	goEnemy.frame = (((enemy.GetFacing() % 3) + 1) % 2) * faceMod + enemy.GetFrameState();
+
+	Play::UpdateGameObject(goEnemy);
+	goEnemy.velocity = { 0, 0 };
+
+	//check if enemy has moved past target
+	int pos[2] = {goEnemy.pos.x, goEnemy.pos.y};
+	int axis = enemy.GetAxis();
+
+	if ((enemy.GetTargetPos()[axis] - pos[axis]) * enemy.GetVelocity(axis) <= 0) {
+		EnemyPathfind(enemyID);
 	}
 }
 
-static void SelectEnemies() {
-	for (int i : enemies) {
+static void UpdateEnemies() {
+	for (int i = 0; i < enemies.size(); i++) {
 		EnemyAI(i);
 	}
 }
@@ -606,8 +771,8 @@ static void DrawRocks() {
 }
 
 static void DrawEnemies() {
-	for (int i : enemies) {
-		Play::DrawObject(Play::GetGameObject(i));
+	for (Enemy i : enemies) {
+		Play::DrawObject(Play::GetGameObject(i.GetID()));
 	}
 }
 
@@ -808,8 +973,10 @@ void MainGameEntry(PLAY_IGNORE_COMMAND_LINE) {
 // Called by PlayBuffer every frame (60 times a second!)
 bool MainGameUpdate(float elapsedTime) {
 	if (taizo_GameState.updateTimer) taizo_GameState.timer += elapsedTime;
+	timer += elapsedTime;
 	highScore = (score > highScore) ? score : highScore;
 	GetInputs();
+	UpdateEnemies();
 	DrawEverything();
 	roundNo += (Play::KeyPressed(VK_SPACE)) ? 1 : 0;
 	return Play::KeyDown(VK_ESCAPE);
