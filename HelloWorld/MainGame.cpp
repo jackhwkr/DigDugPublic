@@ -1,15 +1,9 @@
 //REMAINING TASKS
-//fix behind digging
-//fix turning up and left
-//add score
-//add rock
-//add enemy player interactions
-//add player attacks
-//IF TIME
-//add ghosting
-//add more levels
-
-
+//add enemy inflation
+//score persist
+//add score when enemy dies
+//ADD DEATH SCREEN/END SCREEN SUPER DUPER IMPORTANT DONT FORGET
+//sound holy moly how did i forget about sound
 
 #define PLAY_IMPLEMENTATION
 #define PLAY_USING_GAMEOBJECT_MANAGER
@@ -22,7 +16,7 @@
 void LogMessage(const char* message) {
 	OutputDebugStringA(message);
 	OutputDebugStringA("\n");
-}
+    }
 
 int DISPLAY_WIDTH = 256;
 int DISPLAY_HEIGHT = 224;
@@ -39,6 +33,7 @@ struct GameState {
 	int massCentre[2] = { 0, 0 };
 	bool digging = true;
 	std::string sprite = "taizoWalk_8";
+	bool alive = true;
 };
 
 struct Input {
@@ -55,8 +50,19 @@ GameState taizo_GameState;
 Input input;
 int score = 0;
 int highScore = 10000;
-int roundNo = 1;
+int roundNo = 1;//1
 float timer = 0;
+
+float oldTimer = 0;
+float deltaTime = 0;
+
+bool deathAnim = false;
+int lives = 3;
+bool deathCD = false;
+int scene = 0; //0
+int hoseState = 0;
+float hoseTimer = 0;
+bool freezeGame = false;
 
 RECT gameWindow = { 8, 32, 199, 223 };
 
@@ -67,7 +73,8 @@ enum goType {
 	TYPE_SCORE,
 	TYPE_ROCK,
 	TYPE_POOKA,
-	TYPE_FYGAR
+	TYPE_FYGAR,
+	TYPE_HOSE
 };
 
 enum levelDataType {
@@ -103,7 +110,9 @@ public:
 		return pos;
 	}
 	void UpdateState() {
+		bool initEmpty = (state == 0);
 		state = 8 * sides[0] + 4 * sides[1] + 2 * sides[2] + sides[3];
+		if (initEmpty && state != 0) score += 10;
 	}
 	void SetSides(int axis, bool pos) {
 		if (pos) { //axis = 0 > 1, axis = 1 > 2
@@ -166,6 +175,9 @@ public:
 	void SetFacing(int _facing) {
 		facing = _facing;
 	}
+	void SetStunned(bool _stunned) {
+		stunned = _stunned;
+	}
 	int GetID() {
 		return id;
 	}
@@ -187,8 +199,30 @@ public:
 	int GetFacing() {
 		return facing;
 	}
+	bool GetStunned() {
+		return stunned;
+	}
+	bool GetAlive() {
+		return alive;
+	}
+	int GetInflationProgress() {
+		return inflationProgress;
+	}
 	void UpdateFrameState() {
 		frameState = ((int)(timer * 3) % 2 == 1);
+	}
+	void Die() {
+		Play::GetGameObject(id).pos = { -100, -100 };
+		alive = false;
+	}
+	void UpdateStunTimer() {
+		//stunTimer += (stunTimer >= 3) ? timer - oldTimer : stunTimer;
+		stunTimer += (stunTimer < 4) ? deltaTime : 0;
+		LogMessage(("stunTimer increased to " + std::to_string(stunTimer)).c_str());
+		LogMessage(("stunTimer shouldve increased by " + std::to_string(deltaTime)).c_str());
+		//stunTimer = (!stunned) ? 0 : stunTimer; //I DONT KNOW???
+		inflationProgress = (stunTimer < 4) ? int(stunTimer) : inflationProgress;
+		if (stunTimer >= 4) Die();
 	}
 private:
 	int id;
@@ -198,129 +232,370 @@ private:
 	int axis = 0;
 	bool frameState = false;
 	int facing = 1;
+	bool stunned = false;
+	bool alive = true;
+	float stunTimer = 0;
+	int inflationProgress = 0;
 };
 
 std::vector<std::vector<Dirt>> dirtGrid(12, std::vector<Dirt>(12));
 std::vector<int> rocks;
 std::vector<Enemy> enemies;
+std::vector<int> hoseParts;
+//std::vector<int> hoseHitbox;
+int hoseHitboxId = -1;
+std::vector<int> stunnedEnemies;
 
 
-//current taizo movement
-void DirtCollision(Point2D oldPos) {
-	int oldCoords[2] = { (oldPos.x - 8) / 16, (oldPos.y - 32) / 16 };
-
-	//LogMessage(("Moving from (" + std::to_string(oldCoords[0]) + ", " + std::to_string(oldCoords[1]) + ") to (" + std::to_string(taizo_GameState.pos[0]) + ", " + std::to_string(taizo_GameState.pos[1]) + ")").c_str());
-
-	int axis = (oldCoords[0] == taizo_GameState.pos[0]) ? 1 : 0;
-	//LogMessage(("axis = (" + std::to_string(oldCoords[0]) + " == " + std::to_string(taizo_GameState.pos[0]) + ") : " + std::to_string(axis)).c_str());
-
-	bool pos = (oldCoords[axis] < taizo_GameState.pos[axis]);
-
-	int rockCollisionNum = 0;
-	for (int i : rocks) rockCollisionNum += (Play::IsColliding(Play::GetGameObjectByType(TYPE_PLAYER), Play::GetGameObject(i))) ? 1 : 0;
-
-	if (rockCollisionNum == 0) {
-		dirtGrid[oldCoords[1]][oldCoords[0]].SetSides(axis, pos);
-
-		dirtGrid[taizo_GameState.pos[1]][taizo_GameState.pos[0]].SetSides(axis, !pos);
-	}
-}
-
-void MoveTo(Point2D destination) {
-	GameObject& taizo = Play::GetGameObjectByType(TYPE_PLAYER);;
-	Point2D dist = destination - taizo.pos;
-	taizo.pos.x += (dist.x > 0) ? 0.5 : (dist.x < 0) ? -0.5 : 0;
-	taizo.pos.y += (dist.y > 0) ? 0.5 : (dist.y < 0) ? -0.5 : 0;
-
-	taizo_GameState.moving = (taizo.pos != destination);
-}
-
-void UpdateTaizo() {
+static void Die() {
 	GameObject& taizo = Play::GetGameObjectByType(TYPE_PLAYER);
+	taizo_GameState.alive = false;
+	timer = 0;
+	//Play::SetSprite(taizo, "taizoDie_16", 1);
+	//taizo.spriteId = Play::GetSpriteId("taizoDie_16");
+	taizo_GameState.sprite = "taizoDie_16";
+	//LogMessage("diesprite");
+	Play::GetGameObjectByType(TYPE_PLAYER).frame = taizo_GameState.moveDir * 4;
+	deathAnim = true;
+}
 
-	int walkState1 = -1;
-	int walkState2 = -1;
+static void Inflation(int enemyPtr) {
+	enemies[enemyPtr].UpdateStunTimer();
 
-	Point2D oldPos = taizo.pos;
-	if (!taizo_GameState.moving) {
-		taizo_GameState.moving = true; //enable for gridlock
-		switch (input.priorityKey) {
-			case 'W':
-				walkState1 = Play::GetSpriteId("taizoWalkUpA");
-				walkState2 = Play::GetSpriteId("taizoWalkUpB");
-				//taizo.velocity = { 0, -1 };
-				taizo_GameState.pos[1] -= 1;
-				break;
-			case 'A':
-				walkState1 = Play::GetSpriteId("taizoWalkLeftA");
-				walkState2 = Play::GetSpriteId("taizoWalkLeftB");
-				//taizo.velocity = { -1, 0 };
-				taizo_GameState.pos[0] -= 1;
-				break;
-			case 'S':
-				walkState1 = Play::GetSpriteId("taizoWalkDownA");
-				walkState2 = Play::GetSpriteId("taizoWalkDownB");
-				//taizo.velocity = { 0, 1 };
-				taizo_GameState.pos[1] += 1;
-				break;
-			case 'D':
-				walkState1 = Play::GetSpriteId("taizoWalkRightA");
-				walkState2 = Play::GetSpriteId("taizoWalkRightB");
-				//taizo.velocity = { 1, 0 };
-				taizo_GameState.pos[0] += 1;
-				break;
-			default:
-				taizo_GameState.moving = false;
-				break;
-		}
-		if (taizo_GameState.moving && taizo_GameState.pos[0] > -1 && taizo_GameState.pos[0] < 12 && taizo_GameState.pos[1] > -1 && taizo_GameState.pos[1] < 12) {
-			MoveTo(Point2D(taizo_GameState.pos[0] * 16 + 8, taizo_GameState.pos[1] * 16 + 32)); //enable for gridlock
-			DirtCollision(oldPos);
+}
+
+//
+
+static int TaizoAttack() {
+	for (int i = 0; i < enemies.size(); i++) {
+		//VECBOX for (int j : hoseHitbox) {
+		//VECBOX 	if (Play::IsColliding(Play::GetGameObject(enemies[i].GetID()), Play::GetGameObject(j))) {
+		//VECBOX 		//enemies[i].Die();
+		//VECBOX 		Inflation(i);
+		//VECBOX 		return i;
+		//VECBOX 	}
+		//VECBOX }
+		if (Play::IsColliding(Play::GetGameObject(enemies[i].GetID()), Play::GetGameObject(hoseHitboxId))) {
+			Inflation(i);
+			return i;
 		}
 	}
-	
-	MoveTo(Point2D(taizo_GameState.pos[0] * 16 + 8, taizo_GameState.pos[1] * 16 + 32)); //enable for gridlock
-	
-	//checks if any other movement key has been input
-	if (walkState1 != -1 && walkState1 != NULL) taizo.spriteId = ((int)(taizo_GameState.timer * 100) % 2 == 1) ? walkState1 : walkState2;
+	return -1;
+}
 
-	//allows timer to update if movement was made
-	taizo_GameState.updateTimer = (walkState1 != -1);
+static void DestroyHose() {
+	if (Play::GetGameObjectByType(TYPE_HOSE).type != -1) {
+		for (int i : hoseParts) {
+			//LogMessage(("Deleting object with ID " + std::to_string(i)).c_str());
+			Play::DestroyGameObject(i);
+		}
+		hoseParts.clear();
+	}
+}
 
-	Play::UpdateGameObject(taizo);
-	//taizo.pos = (taizo.pos.x > 184 || taizo.pos.x < 8 || taizo.pos.y > 208 || taizo.pos.y < 32) ? oldPos : taizo.pos; //this is wrong? i dont think it is anymore but maybe
-	
-	int rockCollisionNum = 0;
-	for (int i : rocks) {
-		rockCollisionNum += (Play::IsColliding(taizo, Play::GetGameObject(i)));
+static void Hose() {
+	//Point2D centrePos = (taizo_GameState.)
+	Point2D centrePos = { 0, 0 };
+	Point2D moveMod = { 0, 0 };
+	switch (taizo_GameState.moveDir) {
+		case 0:
+			centrePos = { 6, 1 };
+			moveMod = { 0, -1 };
+			break;
+		case 1:
+			centrePos = { 14, 10 };
+			moveMod = { 1, 0 };
+			break;
+		case 2:
+			centrePos = { 6, 14 };
+			moveMod = { 0, 1 };
+			break;
+		case 3:
+			centrePos = { 1, 10 };
+			moveMod = { -1, 0 };
+			break;
 	}
 
-	if (taizo.pos.x > 184 || taizo.pos.x < 8 || taizo.pos.y > 208 || taizo.pos.y < 32 || rockCollisionNum > 0) {
-		taizo.pos = oldPos;
-		taizo_GameState.pos[1] = (oldPos.y - 32) / 16;
-		taizo_GameState.pos[0] = (oldPos.x - 8) / 16;
-		taizo_GameState.moving = false;
+	std::vector<Point2D> positions = { Play::GetGameObjectByType(TYPE_PLAYER).pos + centrePos};
+	std::string spriteSheets[2] = { "udHose_33", "lrHose_33" };
+
+	/*Point2D moveMod = (taizo_GameState.moveDir == 0) ? Point2D(0, -1) :
+		(taizo_GameState.moveDir == 1) ? Point2D(1, 0) :
+		(taizo_GameState.moveDir == 2) ? Point2D(0, 1) :
+		Point2D(-1, 0);
+		*/
+
+	//Point2D taizoPos = Play::GetGameObjectByType(TYPE_PLAYER).pos;
+	for (int i = 0; i < 32; i++) {
+		positions.push_back(positions[positions.size() - 1] + moveMod);
 	}
 
-	//if (taizo.pos != oldPos) DirtCollision(oldPos);
-	taizo_GameState.pos[0] += (taizo_GameState.pos[0] > 11) ? -1 : (taizo_GameState.pos[0] < 0) ? 1 : 0;
-	taizo_GameState.pos[1] += (taizo_GameState.pos[1] > 11) ? -1 : (taizo_GameState.pos[1] < 0) ? 1 : 0;
-	taizo.velocity = { 0, 0 };
-	Play::DrawObject(taizo);
+	//LogMessage(("taizo pos = " + std::to_string(Play::GetGameObjectByType(TYPE_PLAYER).pos.x) + ", " + std::to_string(Play::GetGameObjectByType(TYPE_PLAYER).pos.y)).c_str());
+	//LogMessage(("using sprite " + spriteSheets[taizo_GameState.moveDir % 2]).c_str());;
+
+	for (int i = 1; i < 33; i++) {
+		int id = Play::CreateGameObject(TYPE_HOSE, positions[i], 4, spriteSheets[taizo_GameState.moveDir % 2].c_str());
+		hoseParts.push_back(id);
+		//LogMessage(("Created hose in position (" + std::to_string(positions[i].x) + ", " + std::to_string(positions[i].y) + ") with frame " + std::to_string(i)).c_str());
+		
+	}
+
+	//LogMessage("| hoseParts:");
+	for (int i : hoseParts) {
+		//LogMessage(("| " + std::to_string(i)).c_str());
+		//Play::GetGameObject(i).rotation = 90;
+		//Play::UpdateGameObject(Play::GetGameObject(i));
+	}
+
+	hoseTimer = 0;
+}
+
+static void HoseAnim() { //THIS FUNCTION NEEDS WORK, PIXEL DETECTION IS FAULTY
+	if ((int)(hoseTimer * 100) < 66) {
+		//VECBOX hoseHitbox.clear();
+		hoseHitboxId = -1;
+		for (int i = 0; i < (int)(hoseTimer * 100) / 2; i++) {
+			//Play::GetGameObject(hoseParts[i]).frame = 32; //BAD!
+			Play::GetGameObject(hoseParts[i]).frame = 33 - ((int)(hoseTimer * 100) / 2 - i);
+			int val = 33 - ((int)(hoseTimer * 100) / 2 - i);
+			//VECBOX if (val == 32) {// >= 30 && val <= 32) {
+			//VECBOX 	hoseHitbox.push_back(hoseParts[i]);
+			//VECBOX }
+			hoseHitboxId = (val == 32) ? hoseParts[i] : hoseHitboxId;
+		}
+	}
+
+	Point2D shPos = { Play::GetGameObject(hoseHitboxId).pos.x, Play::GetGameObject(hoseHitboxId).pos.y - 8 };
+	int smallHitbox = Play::CreateGameObject(TYPE_HOSE, shPos , 1, "redPixel");
+	int collisionCount = 0;
+	for (int i = 0; i < 12; i++) {
+		for (int j = 0; j < 12; j++) {
+			if (Play::IsColliding(Play::GetGameObject(dirtGrid[i][j].GetID()), Play::GetGameObject(smallHitbox))) {
+				collisionCount++;
+
+				//read direction hose is moving
+				int stateCheck = 3 - taizo_GameState.moveDir;
+
+				//check dirt state
+				if (dirtGrid[i][j].GetState() /* >> stateCheck*/ == 0) {
+					LogMessage(("collided with dirtGrid[" + std::to_string(i) + "][" + std::to_string(j) + "]").c_str());
+					LogMessage(("which has a state of " + std::to_string(dirtGrid[i][j].GetState())).c_str());
+					DestroyHose();
+					Play::DestroyGameObject(smallHitbox);
+					return;
+				}
+			}
+		}
+	}
+
+	if (collisionCount == 0) {
+		DestroyHose();
+		return;
+	}
+	Play::DestroyGameObject(smallHitbox);
+	
+	int eState = TaizoAttack();
+	if (eState == -1) return;
+
+	enemies[eState].SetStunned(true);
+
+	//add timeout clause
 }
 
 
 
 static void TaizoSprite() {
-	taizo_GameState.sprite = (!taizo_GameState.digging) ? "taizoWalk_8" : "taizoDig_8";
+	if (taizo_GameState.alive) {
+		taizo_GameState.sprite = (!taizo_GameState.digging) ? "taizoWalk_8" : "taizoDig_8";
+	}
 }
 
-void DirtCollisionRework(Dirt& dirt, int oldPos[2]) {
-	GameObject& taizo = Play::GetGameObjectByType(TYPE_PLAYER);
+static Dirt NearestDirt() {
+	std::vector<Dirt> collidedDirts;
+
+	for (std::vector<Dirt> i : dirtGrid) {
+		for (Dirt j : i) {
+			if (Play::IsColliding(Play::GetGameObjectByType(TYPE_PLAYER), Play::GetGameObject(j.GetID()))) {
+				collidedDirts.push_back(j);
+			}
+		}
+	}
+
+	if (collidedDirts.size() == 1) return collidedDirts[0];
+
+	std::vector<float> dirtDists;
+
+	for (Dirt i : collidedDirts) {
+		Point2D taizoPos = Play::GetGameObjectByType(TYPE_PLAYER).pos;
+		Point2D dirtPos = Play::GetGameObject(i.GetID()).pos;
+		
+		Point2D distVec = taizoPos - dirtPos;
+		float displacement = sqrtf(pow(distVec.x, 2) + pow(distVec.y, 2));
+		dirtDists.push_back(displacement);
+	}
+
+	//find smallest value from distances
+	float minDistPtr = 0;
+	for (int i = 0; i < dirtDists.size(); i++) {
+		minDistPtr = (dirtDists[i] < dirtDists[minDistPtr]) ? i : minDistPtr;
+	}
+
+	return collidedDirts[minDistPtr];
+}
+
+static void DigCheckv2() {
+	std::vector<Dirt> collidedDirts;
+
+	//Find all tiles colliding with taizo and add to collidedDirts vector
+  	for (std::vector<Dirt> i : dirtGrid) {
+		for (Dirt j : i) {
+			if (Play::IsColliding(Play::GetGameObject(j.GetID()), Play::GetGameObjectByType(TYPE_PLAYER))) {
+				collidedDirts.push_back(j);
+			}
+		}
+	}
+
+	//End function if taizo is only colliding with one tile ??????????????????
+	if (collidedDirts.size() == 1) return;
+
+	//Determine which tile is in front or behind taizo
+	int gpPtr = 0;
+	switch (taizo_GameState.moveDir) {
+		case 0:
+			gpPtr = (collidedDirts[1].GetPos()[0] < collidedDirts[0].GetPos()[0]) ? 1 : 0;
+			break;
+		case 1:
+			gpPtr = (collidedDirts[1].GetPos()[1] > collidedDirts[0].GetPos()[1]) ? 1 : 0;
+			break;
+		case 2:
+			gpPtr = (collidedDirts[1].GetPos()[0] > collidedDirts[0].GetPos()[0]) ? 1 : 0;
+			break;
+		case 3:
+			gpPtr = (collidedDirts[1].GetPos()[1] < collidedDirts[0].GetPos()[1]) ? 1 : 0;
+			break;
+	}
+
+	Dirt faceDirt = collidedDirts[gpPtr];
+	Dirt rearDirt = collidedDirts[(gpPtr + 1) % 2];
+
+	//Determine which sides should be affected
+	int faceSide = taizo_GameState.moveDir; 
+	faceSide += (faceSide % 2 == 0) ? 1 : -1;
+	//faceSide = pow(2, faceSide);
+
+	int rearSide = (3 - taizo_GameState.moveDir);
+	//rearSide = pow(2, rearSide);
+
+	//VALUES
+	//moveDir -> faceSide -> rearSide
+	// 0	  -> 1        -> 3
+	// 1	  -> 0		  -> 2
+	// 2	  -> 3		  -> 1
+	// 3	  -> 2		  -> 0
+
+	//Get states for each tile
+	int faceState = faceDirt.GetState();
+	int rearState = rearDirt.GetState();
+
+	//Check if something
+	//if ((rearState >> faceSide) % 2 == 1) { // IF REARSTATE == xxx1 (moving right)
+	if (rearState != 0) {
+		int rockCollisions = 0;
+		for (int i : rocks) {
+			if (Play::IsColliding(Play::GetGameObject(i), Play::GetGameObject(faceDirt.GetID()))) rockCollisions++;
+			if (Play::IsColliding(Play::GetGameObject(i), Play::GetGameObject(rearDirt.GetID()))) rockCollisions++;
+		}
+
+		if (rockCollisions == 0) {
+			//LogMessage(("faceState = " + std::to_string(faceState)).c_str());
+			//LogMessage(("rearState = " + std::to_string(rearState)).c_str());
+			dirtGrid[rearDirt.GetPos()[0]][rearDirt.GetPos()[1]].SetSides(pow(2, rearSide));
+			dirtGrid[faceDirt.GetPos()[0]][faceDirt.GetPos()[1]].SetSides(pow(2, faceSide));
+		}
+	}
+}
+
+static void DigCheck(Dirt& dirt) {
+	//headpos may not be needed
+
+	//Initialize position variables
+	int gridPos[2] = { dirt.GetPos()[0], dirt.GetPos()[1] };
+		//int headPos[2] = { gridPos[0], gridPos[1] };
+	int rearPos[2] = { gridPos[0], gridPos[1] };
+
+	//Update value of rearPos
+	switch (taizo_GameState.moveDir) {
+		case 0:
+				//headPos[0] -= 1;
+			rearPos[0] += 1;
+			break;
+		case 1:
+				//headPos[1] += 1;
+			rearPos[1] -= 1;
+			break;
+		case 2:
+				//headPos[0] += 1;
+			rearPos[0] -= 1;
+			break;
+		case 3:
+				//headPos[1] -= 1;
+			rearPos[1] += 1;
+			break;
+	}
+
+	//Read states of each dirt
+	int gridState = dirtGrid[gridPos[0]][gridPos[1]].GetState();
+		//int headState = dirtGrid[headPos[0]][headPos[1]].GetState();
+	int rearState = dirtGrid[rearPos[0]][rearPos[1]].GetState();
 
 	//
+
+	//LogMessage(("gridState = " + std::to_string(gridState)).c_str());
+	//LogMessage(("rearState = " + std::to_string(rearState)).c_str());
+	//LogMessage("BECOMES");
+
+	//if moveDir == 0
+	//gridState wants to become 10
+	//if (rearState >> 3) % 2 == 1, gridState = 10
+	//else gridState = 8
+
+	//if moveDir == 1
+	//gridState wants to become 5
+	//if (rearState >> 3) % 2 == 1, gridState = 5
+	//else gridState = 4
+
+	//if moveDir == 2
+	//gridState wants to become 10
+	//if (rearState >> 3) % 2 == 1, gridState = 10
+	//else gridState = 2
+
+	//if moveDir == 3
+	//gridState wants to become 5
+	//if (rearState >> 3) % 2 == 1, gridState = 5
+	//else gridState = 1
+
+	int gridStateMod = 0;
+
+	if ((rearState >> 3) % 2 == 1) gridStateMod = 5 + (5 * (taizo_GameState.moveDir % 2));
+	else gridStateMod = pow(2, (3 - taizo_GameState.moveDir));
+
+	//for (int i = 0; i < 4; i++) {
+	gridState += ((gridState >> (3 - taizo_GameState.moveDir)) % 2 == 0 && (gridStateMod >> (3 - taizo_GameState.moveDir)) % 2 == 1) ? pow(2, (3 - taizo_GameState.moveDir)) : 0;
+	//}
+
+	//LogMessage(("gridState = " + std::to_string(gridState)).c_str());
+	//LogMessage(("rearState = " + std::to_string(rearState)).c_str());
+	//LogMessage("");
+	dirtGrid[gridPos[0]][gridPos[1]].SetSides(gridState);
+}
+
+static void DirtCollision(Dirt& dirt, int oldPos[2]) {
+	GameObject& taizo = Play::GetGameObjectByType(TYPE_PLAYER);
+	DigCheck(dirt);
+	return;
+	//
 	taizo_GameState.digging = (dirt.GetSide((taizo_GameState.moveDir + 2) % 4) == 0) ? true : false;
-	//(("Focus dirt (" + std::to_string(dirt.GetPos()[0]) + ", " + std::to_string(dirt.GetPos()[1]) + ")").c_str());
+	//LogMessage(("Focus dirt (" + std::to_string(dirt.GetPos()[0]) + ", " + std::to_string(dirt.GetPos()[1]) + ")").c_str());
 	//LogMessage(("dirt.GetSide(" + std::to_string(taizo_GameState.moveDir) + " + 2 % 4) = " + std::to_string(dirt.GetSide((taizo_GameState.moveDir + 2) % 4))).c_str());
 	//LogMessage(std::to_string((taizo_GameState.moveDir + 2) % 4).c_str());
 	//
@@ -342,6 +617,7 @@ void DirtCollisionRework(Dirt& dirt, int oldPos[2]) {
 
 	if (nextPos[0] == dirtPos[0] && nextPos[1] == dirtPos[1] && !taizo_GameState.digging) {
 		dirtGrid[dirtPos[0]][dirtPos[1]].SetSides(sideVal);
+		//LogMessage(("1. Updated dirt (" + std::to_string(dirtPos[0]) + ", " + std::to_string(dirtPos[1]) + ") side " + std::to_string(sideVal)).c_str());
 	}
 
 	if (taizo_GameState.moveDir % 2 == 0) nextPos[0] += (taizo_GameState.moveDir == 0) ? -1 : 1;
@@ -355,62 +631,76 @@ void DirtCollisionRework(Dirt& dirt, int oldPos[2]) {
 
 	if (nextPos[0] == dirtPos[0] && nextPos[1] == dirtPos[1] && taizo_GameState.digging) {
 		dirtGrid[dirtPos[0]][dirtPos[1]].SetSides(sideVal);
+		//LogMessage(("2. Updated dirt (" + std::to_string(dirtPos[0]) + ", " + std::to_string(dirtPos[1]) + ") side " + std::to_string(sideVal)).c_str());
+
+		//if sideVal == 
 	}
 }
 
-void OnTaizoMove(int oldPos[2]) {
+static void OnTaizoMove(int oldPos[2]) {
 	GameObject& taizo = Play::GetGameObjectByType(TYPE_PLAYER);
 
-	taizo_GameState.digging = false;
-	for (std::vector<Dirt> i : dirtGrid) {
-		for (Dirt j : i) {
-			if (Play::IsColliding(taizo, Play::GetGameObject(j.GetID())) && !taizo_GameState.digging) {
-				DirtCollisionRework(j, oldPos);
-			}
-		}
-	}
+	//taizo_GameState.digging = false;
+	//for (std::vector<Dirt> i : dirtGrid) {
+	//	for (Dirt j : i) {
+	//		if (Play::IsColliding(taizo, Play::GetGameObject(j.GetID())) && !taizo_GameState.digging) {
+	//			DirtCollision(j, oldPos);
+	//		}
+	//	}
+	//}
+	Dirt nDirt = NearestDirt();
+	//DirtCollision(nDirt, oldPos);
+	DigCheckv2();
+
+	//update to run nearestdirt if there is A SINGLE collision
 }
 
-void UpdateTaizoRework() {
+static void UpdateTaizo() {
 	GameObject& taizo = Play::GetGameObjectByType(TYPE_PLAYER);
 	int oldMoveDir = taizo_GameState.moveDir; 
 	int oldCoords[2] = {taizo_GameState.pos[0], taizo_GameState.pos[1]};
 	Point2D oldPos = taizo.pos;
 	
-	taizo_GameState.moving = true;
-
-	
-	switch (input.priorityKey) {
-		case 'W':
-			taizo_GameState.moveDir = 0;
-			taizo.velocity = { 0, -0.75f };
-			if (oldMoveDir % 2 == 1) {
-				taizo.pos.x = ((int)(taizo.pos.x + taizo_GameState.massCentre[1] - 8) / 16) * 16 + 8;
-			}
-			break;
-		case 'A':
-			taizo_GameState.moveDir = 3;
-			taizo.velocity = { -0.75f, 0 };
-			if (oldMoveDir % 2 == 0) {
-				taizo.pos.y = ((int)(taizo.pos.y + taizo_GameState.massCentre[0] - 32) / 16) * 16 + 32;
-			}
-			break;
-		case 'S':
-			taizo_GameState.moveDir = 2;
-			taizo.velocity = { 0, 0.75f };
-			if (oldMoveDir % 2 == 1) {
-				taizo.pos.x = ((int)(taizo.pos.x + taizo_GameState.massCentre[1] - 8) / 16) * 16 + 8;
-			}
-			break;
-		case 'D':
-			taizo_GameState.moveDir = 1;
-			taizo.velocity = { 0.75f, 0 };
-			if (oldMoveDir % 2 == 0) {
-				taizo.pos.y = ((int)(taizo.pos.y + taizo_GameState.massCentre[0] - 32) / 16) * 16 + 32;
-			}
-			break;
-		default:
-			taizo_GameState.moving = false;
+	if (!Play::KeyDown(VK_SPACE)) {
+		DestroyHose();
+		taizo_GameState.moving = true;
+		switch (input.priorityKey) {
+			case 'W':
+				taizo_GameState.moveDir = 0;
+				taizo.velocity = { 0, -0.75f };
+				if (oldMoveDir % 2 == 1) {
+					taizo.pos.x = ((int)(taizo.pos.x + taizo_GameState.massCentre[1] - 8) / 16) * 16 + 8;
+				}
+				break;
+			case 'A':
+				taizo_GameState.moveDir = 3;
+				taizo.velocity = { -0.75f, 0 };
+				if (oldMoveDir % 2 == 0) {
+					taizo.pos.y = ((int)(taizo.pos.y + taizo_GameState.massCentre[0] - 32) / 16) * 16 + 32;
+				}
+				break;
+			case 'S':
+				taizo_GameState.moveDir = 2;
+				taizo.velocity = { 0, 0.75f };
+				if (oldMoveDir % 2 == 1) {
+					taizo.pos.x = ((int)(taizo.pos.x + taizo_GameState.massCentre[1] - 8) / 16) * 16 + 8;
+				}
+				break;
+			case 'D':
+				taizo_GameState.moveDir = 1;
+				taizo.velocity = { 0.75f, 0 };
+				if (oldMoveDir % 2 == 0) {
+					taizo.pos.y = ((int)(taizo.pos.y + taizo_GameState.massCentre[0] - 32) / 16) * 16 + 32;
+				}
+				break;
+			default:
+				taizo_GameState.moving = false;
+		}
+	}
+	else {
+		taizo_GameState.moving = false;
+		if (hoseParts.size() == 0) Hose();
+		else HoseAnim();
 	}
 	
 	//animation
@@ -449,6 +739,7 @@ void UpdateTaizoRework() {
 	int rockCollisionNum = 0;
 	for (int i : rocks) {
 		rockCollisionNum += (Play::IsColliding(taizo, Play::GetGameObject(i)));
+		//if (Play::IsColliding(taizo, Play::GetGameObject(i))) LogMessage("COLLIDING WITH ROCK");
 	}
 
 	if (taizo.pos.x > 184 || taizo.pos.x < 8 || taizo.pos.y > 208 || taizo.pos.y < 32 || rockCollisionNum > 0) {
@@ -459,43 +750,28 @@ void UpdateTaizoRework() {
 	}
 	//
 
-	OnTaizoMove(oldCoords);
-
 	taizo_GameState.pos[0] = (int)((taizo.pos.y + taizo_GameState.massCentre[0] - 32) / 16);
 	taizo_GameState.pos[1] = (int)((taizo.pos.x + taizo_GameState.massCentre[1] - 8) / 16);
 
-	//LogMessage(("pos = [" + std::to_string(taizo_GameState.pos[0]) + "][" + std::to_string(taizo_GameState.pos[1]) + "]").c_str());
+	if ((int)taizo.pos.x % 16 != 8 && taizo_GameState.moveDir % 2 != 1) {
+		taizo.pos = { taizo.pos.x - (((int)taizo.pos.x % 16) - 8), (taizo.pos.y - (int)taizo.pos.y % 16) };
+		taizo_GameState.pos[1] = (oldPos.y - 32) / 16;
+		taizo_GameState.pos[0] = (oldPos.x - 8) / 16;
+		taizo_GameState.moving = false;
+	}
 
-	//DEBUG CONTROLS
-	if (Play::KeyPressed('I')) {
-		//move up one unit
-		taizo.pos.x = (taizo_GameState.pos[1]) * 16 + 8;
-		taizo.pos.y = (taizo_GameState.pos[0] - 1) * 16 + 32;
+	if ((int)taizo.pos.y % 16 != 0 && taizo_GameState.moveDir % 2 != 0) {
+		taizo.pos = { taizo.pos.x - (((int)taizo.pos.x % 16) - 8), (taizo.pos.y - (int)taizo.pos.y % 16) };
+		taizo_GameState.pos[1] = (oldPos.y - 32) / 16;
+		taizo_GameState.pos[0] = (oldPos.x - 8) / 16;
+		taizo_GameState.moving = false;
 	}
-	if (Play::KeyPressed('J')) {
-		//move left one unit
-		taizo.pos.x = (taizo_GameState.pos[1] - 1) * 16 + 8;
-		taizo.pos.y = (taizo_GameState.pos[0]) * 16 + 32;
-	}
-	if (Play::KeyPressed('K')) {
-		//move down one unit
-		taizo.pos.x = (taizo_GameState.pos[1]) * 16 + 8;
-		taizo.pos.y = (taizo_GameState.pos[0] + 1) * 16 + 32;
-	}
-	if (Play::KeyPressed('L')) {
-		//move right one unit
-		taizo.pos.x = (taizo_GameState.pos[1] + 1) * 16 + 8;
-		taizo.pos.y = (taizo_GameState.pos[0]) * 16 + 32;
-	}
-	if (Play::KeyPressed('M')) {
-		//recenter
-		taizo.pos.x = (taizo_GameState.pos[1]) * 16 + 8;
-		taizo.pos.y = (taizo_GameState.pos[0]) * 16 + 32;
-	}
+
+	OnTaizoMove(oldCoords);
+
 
 	TaizoSprite();
 	taizo.spriteId = Play::GetSpriteId(taizo_GameState.sprite.c_str());
-	Play::DrawObject(taizo);
 }
 
 
@@ -529,7 +805,8 @@ static void SpawnEnemy(levelDataType dataType, int y, int x) {
 	//LogMessage(("Spawned " + std::to_string(dataType) +" at position (" + std::to_string(y) + ", " + std::to_string(x) + ")").c_str());
 	int type = (dataType == pooka) ? TYPE_POOKA : TYPE_FYGAR;
 	std::string sprite = (dataType == pooka) ? "pooka_8" : "fygar_14";
-	enemies.push_back(Enemy(Play::CreateGameObject(type, { x * 16 + 8, y * 16 + 32 }, 8, sprite.c_str()), type));
+	enemies.push_back(Enemy(Play::CreateGameObject(type, { x * 16 + 8, y * 16 + 32 }, 8, sprite.c_str()), type)); //maybe 6 maybe 8 idk man
+	//Play::CentreMatchingSpriteOrigins(sprite.c_str());
 	//EnemyPathfind(enemies.size() - 1);
 }
 
@@ -575,19 +852,21 @@ static int ReadData(levelDataType dataType, std::string levelData, int pointer) 
 	return pointer;
 }
 
-static void LevelSetup() {
+static void LevelSetup(bool newGrid) {
 	//1. open levelData
 	std::ifstream levelDataF("dd_levelData.txt");
 	std::string levelData;
 	for (int i = 0; i <= roundNo; i++) {
+		//LogMessage(levelData.c_str());
 		std::getline(levelDataF, levelData);
+		
 	}
 	int pointer = 0;
 
 	//LogMessage(("levelData > " + levelData).c_str());
 
 	//2. setup/reset grid
-	SetupGrid();
+	if (newGrid) SetupGrid();
 
 	//3. create pookas, fygars, rocks and holes
 	levelDataType ldArr[4] = { pooka, fygar, rock, hole };
@@ -691,18 +970,18 @@ static void EnemyPathfind(int enemyID) {
 	do {
 		//Move target coords in move direction
 		switch (moveDir) {
-		case 0: // up
-			targetPosY -= 1;
-			break;
-		case 1: // right
-			targetPosX += 1;
-			break;
-		case 2: // down
-			targetPosY += 1;
-			break;
-		case 3: // left
-			targetPosX -= 1;
-			break;
+			case 0: // up
+				targetPosY -= 1;
+				break;
+			case 1: // right
+				targetPosX += 1;
+				break;
+			case 2: // down
+				targetPosY += 1;
+				break;
+			case 3: // left
+				targetPosX -= 1;
+				break;
 		}
 
 		//Check if target is reached
@@ -724,13 +1003,37 @@ static void EnemyAI(int enemyID) {
 
 	goEnemy.velocity = { enemy.GetVelocity(0) * 0.75f, enemy.GetVelocity(1) * 0.75f };
 
+	if (enemy.GetStunned()) {
+		bool isStunned = false;
+		//VECBOX for (int i : hoseHitbox) {
+		//VECBOX	if (Play::IsColliding(Play::GetGameObject(i), goEnemy)) {
+		//VECBOX 		isStunned = true;
+		//VECBOX 	}
+		//VECBOX }
+		isStunned = Play::IsColliding(Play::GetGameObject(hoseHitboxId), goEnemy);
+		if (isStunned) {
+			goEnemy.velocity = { 0, 0 };
+		}
+		else {
+			enemy.SetStunned(false);
+		}
+	}
+
 	if (enemy.GetVelocity(0) != 0) {
 		int facing = (enemy.GetVelocity(0) == -1) ? 3 : 1;
 		enemy.SetFacing(facing);
 	}
 
-	int faceMod = (enemy.GetType() == TYPE_POOKA) ? 3 : 6;
-	goEnemy.frame = (((enemy.GetFacing() % 3) + 1) % 2) * faceMod + enemy.GetFrameState();
+	if (!enemy.GetStunned()) {
+		int faceMod = (enemy.GetType() == TYPE_POOKA) ? 3 : 6;
+		goEnemy.spriteId = (enemy.GetType() == TYPE_POOKA) ? Play::GetSpriteId("pooka_8") : Play::GetSpriteId("fygar_14");
+		goEnemy.frame = (((enemy.GetFacing() % 3) + 1) % 2) * faceMod + enemy.GetFrameState();
+	}
+	else {
+		std::string spriteName = (enemy.GetType() == TYPE_POOKA) ? "pookaInflation_8" : "fygarInflation_8";
+		goEnemy.spriteId = Play::GetSpriteId(spriteName.c_str());
+		goEnemy.frame = ((enemy.GetFacing() - 1) / 2) * 4 + enemy.GetInflationProgress();
+	}
 
 	Play::UpdateGameObject(goEnemy);
 	goEnemy.velocity = { 0, 0 };
@@ -741,6 +1044,10 @@ static void EnemyAI(int enemyID) {
 
 	if ((enemy.GetTargetPos()[axis] - pos[axis]) * enemy.GetVelocity(axis) <= 0) {
 		EnemyPathfind(enemyID);
+	}
+
+	if (Play::IsColliding(goEnemy, Play::GetGameObjectByType(TYPE_PLAYER))) {
+		Die();
 	}
 }
 
@@ -772,7 +1079,7 @@ static void DrawRocks() {
 
 static void DrawEnemies() {
 	for (Enemy i : enemies) {
-		Play::DrawObject(Play::GetGameObject(i.GetID()));
+		if (i.GetAlive()) Play::DrawObject(Play::GetGameObject(i.GetID()));
 	}
 }
 
@@ -875,6 +1182,27 @@ static int ReadLetter(char ch) {
 		default:
 			return 0;
 	}
+
+	/*
+	switch (ch) {
+		case '!':
+			return 36;
+		case '.':
+			return 37;
+		case '\'':
+			return 38;
+		case '©':
+			return 39;
+	}
+
+	if ('0' <= ch && ch <= '9') {
+		return int(ch - '0');
+	}
+
+	if ('a' <= ch && ch <= 'z') {
+		return int(ch - 'a') + 11;
+	}
+	*/
 }
 
 static void DrawWord(std::string str, std::string sprite, int xPos, int yPos) {
@@ -908,6 +1236,12 @@ static void DrawUI() {
 
 	//round number
 	DrawWord(std::to_string(roundNo), "ddTextWhite_40", 240, 208);
+
+	//lives
+	for (int i = 0; i < lives - 1; i++) {
+		Play::DrawSprite(Play::GetSpriteId("taizoLife"), { 208 + (i * 16), 144}, 0);
+	}
+	
 }
 
 static void DrawBorders() {
@@ -943,7 +1277,7 @@ static void DrawEverything() {
 	DrawEnemies();
 
 	//taizo
-	UpdateTaizoRework(); //replace with drawing function later
+	Play::DrawObject(Play::GetGameObjectByType(TYPE_PLAYER));
 
 	//flowers
 	DrawFlowers();
@@ -956,29 +1290,157 @@ static void DrawEverything() {
 
 	//Play::DrawLine({ 0, 0 }, Play::GetGameObjectByType(TYPE_PLAYER).pos + Point2D(taizo_GameState.massCentre[1], taizo_GameState.massCentre[0]), Play::cMagenta);
 
+	//hose
+	std::vector<int> hoseIDs = Play::CollectGameObjectIDsByType(TYPE_HOSE);
+	for (int i : hoseIDs) {
+		Play::DrawObject(Play::GetGameObject(i));
+	}
+
 	Play::PresentDrawingBuffer();
 }
 
 
 
 
+//death
+static void ResetLevel(bool newGrid) {
+	Play::DestroyGameObjectsByType(TYPE_POOKA);
+	Play::DestroyGameObjectsByType(TYPE_FYGAR);
+	Play::DestroyGameObjectsByType(TYPE_ROCK);
+	rocks = { };
+	enemies = { };
+	LevelSetup(newGrid);
+}
+
+static void OnDeath() {
+	GameObject& taizo = Play::GetGameObjectByType(TYPE_PLAYER);
+	if (deathAnim) {
+		if ((int)(timer * 100) < 80) {
+			taizo.frame = ((int)(timer * 100) / 20) + (4 * taizo_GameState.moveDir);
+			//LogMessage(("frame = " + std::to_string(taizo.frame)).c_str());
+		}
+		else {
+			Play::DestroyGameObject(taizo.GetId());
+			lives -= 1;
+			//LogMessage(("Lives Decreased to " + std::to_string(lives)).c_str());
+			deathAnim = false;
+			deathCD = true;
+			timer = 0;
+		}
+	}
+
+	if (deathCD && timer > 3 && lives > 0) {
+		ResetLevel(false);
+		deathCD = false;
+		taizo_GameState.alive = true;
+	}
+
+	if (lives == 0) scene = 0;
+}
+
+
+//win detect
+static void Win() {
+	if (timer > 3) {
+		GameObject& taizo = Play::GetGameObjectByType(TYPE_PLAYER);
+		freezeGame = false;
+		roundNo++;
+		Play::DestroyGameObject(taizo.GetId());
+		ResetLevel(true);
+	}
+}
+
+static void WinCheck() {
+	int aliveCount = 0;
+	for (Enemy i : enemies) {
+		aliveCount += (i.GetAlive()) ? 1 : 0;
+	}
+	//LogMessage(("alivecount = " + std::to_string(aliveCount)).c_str());
+	if (aliveCount == 0) {
+		freezeGame = true;
+		timer = 0;
+		Win();
+	}
+}
+
 
 // The entry point for a PlayBuffer program
 void MainGameEntry(PLAY_IGNORE_COMMAND_LINE) {
 	Play::CreateManager(DISPLAY_WIDTH, DISPLAY_HEIGHT, DISPLAY_SCALE);
-	
-	LevelSetup();
 }
 
 // Called by PlayBuffer every frame (60 times a second!)
 bool MainGameUpdate(float elapsedTime) {
-	if (taizo_GameState.updateTimer) taizo_GameState.timer += elapsedTime;
-	timer += elapsedTime;
-	highScore = (score > highScore) ? score : highScore;
-	GetInputs();
-	UpdateEnemies();
-	DrawEverything();
-	roundNo += (Play::KeyPressed(VK_SPACE)) ? 1 : 0;
+	switch (scene) {
+		case 0: {
+			timer += elapsedTime;
+			Play::ClearDrawingBuffer(Play::cBlack);
+
+			//logo
+			Play::DrawSprite(Play::GetSpriteId("logo"), { 48, 16 }, 0);
+
+			//HI-
+			DrawWord("hi", "ddTextRed_40", 104, 74);
+			Play::DrawLine({ 114, 77 }, { 118, 77 }, Play::cRed);
+			//218-222
+			//__----__
+			//120
+
+			//SCORE
+			DrawWord("score", "ddTextRed_40", 152, 74);
+
+			//high score number
+			DrawWord(std::to_string(highScore), "ddTextWhite_40", 128 + (std::to_string(highScore).size() * 8) / 2 - 8, 86);
+
+			//title characters
+			Play::DrawSprite(Play::GetSpriteId("taizoTitle"), { 30, 116 }, 0);
+			Play::DrawSprite(Play::GetSpriteId("pookaTitle"), { 135, 116 }, 0);
+			Play::DrawSprite(Play::GetSpriteId("fygarTitle"), { 167, 116 }, 0);
+
+			//PRESS ENTER TO START
+			if (((int)timer * 5) % 2 == 0) {
+				DrawWord("press", "ddTextWhite_40", 80, 194);
+				DrawWord("enter", "ddTextWhite_40", 128, 194);
+				DrawWord("to", "ddTextWhite_40", 152, 194);
+				DrawWord("start", "ddTextWhite_40", 200, 194);
+			}
+
+			Play::PresentDrawingBuffer();
+
+			if (Play::KeyDown(VK_RETURN)) {
+				scene = 1;
+				lives = 3;
+				timer = 0;
+				score = 0;
+				ResetLevel(true);
+			}
+
+			break;
+		}
+		case 1: 
+			if (taizo_GameState.updateTimer) taizo_GameState.timer += elapsedTime;
+			//oldTimer = timer;
+			deltaTime = elapsedTime;
+			//LogMessage((std::to_string(timer) + "/" + std::to_string(oldTimer)).c_str());
+			timer += elapsedTime;
+			hoseTimer += elapsedTime;
+			highScore = (score > highScore) ? score : highScore;
+			GetInputs();
+			if (taizo_GameState.alive && !freezeGame) {
+				UpdateEnemies();
+				UpdateTaizo();
+				WinCheck();
+			}
+			else if (taizo_GameState.alive) {
+				Win();
+			}
+			else {
+				OnDeath();
+			}
+			DrawEverything();
+			break;
+		
+	}
 	return Play::KeyDown(VK_ESCAPE);
 }
 
