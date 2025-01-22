@@ -10,7 +10,6 @@
 #include <iostream>
 #include <fstream>
 #include <cmath>
-//#include <winreg.h>
 
 void LogMessage(const char* message) {
 	OutputDebugStringA(message);
@@ -51,7 +50,7 @@ GameState taizo_GameState;
 Input input;
 int score = 0;
 int highScore = 10000;
-int roundNo = 1;//1
+int roundNo = 1;
 float timer = 0;
 
 float oldTimer = 0;
@@ -60,7 +59,7 @@ float deltaTime = 0;
 bool deathAnim = false;
 int lives = 3;
 bool deathCD = false;
-int scene = 0; //0
+int scene = 2; //0
 int hoseState = 0;
 float hoseTimer = 0;
 bool freezeGame = false;
@@ -1364,7 +1363,10 @@ static void OnDeath() {
 		taizo_GameState.alive = true;
 	}
 
-	if (lives == 0) scene = 0;
+	if (lives == 0) {
+		scene = 2;
+		timer = 0;
+	}
 }
 
 
@@ -1454,6 +1456,8 @@ bool MainGameUpdate(float elapsedTime) {
 				DrawWord("start", "ddTextWhite_40", 200, 194);
 			}
 
+			//Play::DrawSpriteRotated("ddTextRed_40", { DISPLAY_WIDTH / 2, DISPLAY_HEIGHT / 2 }, 10, 0, 2, 1);
+
 			Play::PresentDrawingBuffer();
 
 			if (Play::KeyDown(VK_RETURN)) {
@@ -1489,7 +1493,79 @@ bool MainGameUpdate(float elapsedTime) {
 			}
 			DrawEverything();
 			break;
-		
+		case 2:
+			timer += elapsedTime;
+			Play::ClearDrawingBuffer(Play::cBlack);
+
+			//GAME
+			Play::DrawSprite("ddTextRedLarge_40", { 56, 34 }, 16);
+			Play::DrawSprite("ddTextRedLarge_40", { 72, 34 }, 10);
+			Play::DrawSprite("ddTextRedLarge_40", { 88, 34 }, 22);
+			Play::DrawSprite("ddTextRedLarge_40", { 104, 34 }, 14);
+
+			//OVER
+			Play::DrawSprite("ddTextRedLarge_40", { 135, 34 }, 24);
+			Play::DrawSprite("ddTextRedLarge_40", { 151, 34 }, 31);
+			Play::DrawSprite("ddTextRedLarge_40", { 167, 34 }, 14);
+			Play::DrawSprite("ddTextRedLarge_40", { 183, 34 }, 27);
+
+			//SCORE:
+			Play::DrawSprite("ddTextWhiteLarge_40", { 58, 84 }, 28);
+			Play::DrawSprite("ddTextWhiteLarge_40", { 74, 84 }, 12);
+			Play::DrawSprite("ddTextWhiteLarge_40", { 90, 84 }, 24);
+			Play::DrawSprite("ddTextWhiteLarge_40", { 106, 84 }, 27);
+			Play::DrawSprite("ddTextWhiteLarge_40", { 122, 84 }, 14);
+			Play::DrawLine({ 140, 86 }, { 141, 86 }, Play::cWhite);
+			Play::DrawLine({ 140, 87 }, { 141, 87 }, Play::cWhite);
+			Play::DrawLine({ 140, 96 }, { 141, 96 }, Play::cWhite);
+			Play::DrawLine({ 140, 97 }, { 141, 97 }, Play::cWhite);
+			
+			//HIGH-
+			Play::DrawSprite("ddTextWhiteLarge_40", { 58, 129 }, 17);
+			Play::DrawSprite("ddTextWhiteLarge_40", { 74, 129 }, 18);
+			Play::DrawSprite("ddTextWhiteLarge_40", { 90, 129 }, 16);
+			Play::DrawSprite("ddTextWhiteLarge_40", { 106, 129 }, 17);
+			Play::DrawLine({ 126, 135 }, { 135, 135 }, Play::cWhite);
+			Play::DrawLine({ 126, 136 }, { 135, 136 }, Play::cWhite);
+
+			//SCORE:
+			Play::DrawSprite("ddTextWhiteLarge_40", { 58, 145 }, 28);
+			Play::DrawSprite("ddTextWhiteLarge_40", { 74, 145 }, 12);
+			Play::DrawSprite("ddTextWhiteLarge_40", { 90, 145 }, 24);
+			Play::DrawSprite("ddTextWhiteLarge_40", { 106, 145 }, 27);
+			Play::DrawSprite("ddTextWhiteLarge_40", { 122, 145 }, 14);
+			Play::DrawLine({ 140, 147 }, { 141, 147 }, Play::cWhite);
+			Play::DrawLine({ 140, 148 }, { 141, 148 }, Play::cWhite);
+			Play::DrawLine({ 140, 157 }, { 141, 157 }, Play::cWhite);
+			Play::DrawLine({ 140, 158 }, { 141, 158 }, Play::cWhite);
+
+			//countdown
+			switch (int(timer)) {
+				case 0:
+					Play::DrawSprite("ddTextRedLarge_40", { 220, 188 }, 5);
+					break;
+				case 1:
+					Play::DrawSprite("ddTextRedLarge_40", { 220, 188 }, 4);
+					break;
+				case 2:
+					Play::DrawSprite("ddTextRedLarge_40", { 220, 188 }, 3);
+					break;
+				case 3:
+					Play::DrawSprite("ddTextRedLarge_40", { 220, 188 }, 2);
+					break;
+				case 4:
+					Play::DrawSprite("ddTextRedLarge_40", { 220, 188 }, 1);
+					break;
+				case 5:
+					Play::DrawSprite("ddTextRedLarge_40", { 220, 188 }, 0);
+					break;
+				case 6:
+					timer = 0;
+					scene = 0;
+					break;
+			}
+			
+			Play::PresentDrawingBuffer();
 	}
 	return Play::KeyDown(VK_ESCAPE);
 }
