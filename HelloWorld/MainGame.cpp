@@ -1,6 +1,4 @@
 //REMAINING TASKS
-//score persist
-//add score when enemy dies
 //ADD DEATH SCREEN/END SCREEN SUPER DUPER IMPORTANT DONT FORGET
 //sound holy moly how did i forget about sound
 //improve enemy movement if time
@@ -12,6 +10,7 @@
 #include <iostream>
 #include <fstream>
 #include <cmath>
+//#include <winreg.h>
 
 void LogMessage(const char* message) {
 	OutputDebugStringA(message);
@@ -1396,6 +1395,26 @@ static void WinCheck() {
 
 // The entry point for a PlayBuffer program
 void MainGameEntry(PLAY_IGNORE_COMMAND_LINE) {
+	HKEY hKey;
+	const TCHAR subKey[] = TEXT("SOFTWARE\\cypra\\DigDug");
+	const TCHAR valueName[] = TEXT("HighScore");
+	DWORD intValue = 0; // Default value if the registry value doesn't exist
+	DWORD dataSize = sizeof(intValue);
+	DWORD dataType;
+
+	//open or create the registry key
+	if (RegCreateKeyEx(HKEY_CURRENT_USER, subKey, 0, NULL, 0, KEY_READ | KEY_WRITE, NULL, &hKey, NULL) == ERROR_SUCCESS) {
+		LONG result = RegQueryValueEx(hKey, valueName, NULL, &dataType, (LPBYTE)&intValue, &dataSize);
+		if (result == ERROR_SUCCESS && dataType == REG_DWORD) {
+			highScore = intValue;
+		}
+		else if (result == ERROR_FILE_NOT_FOUND || dataType != REG_DWORD) {
+			intValue = 10000; //default value
+			RegSetValueEx(hKey, valueName, 0, REG_DWORD, (const BYTE*)&intValue, sizeof(intValue));
+		}
+		RegCloseKey(hKey);
+	}
+
 	Play::CreateManager(DISPLAY_WIDTH, DISPLAY_HEIGHT, DISPLAY_SCALE);
 }
 
@@ -1477,6 +1496,14 @@ bool MainGameUpdate(float elapsedTime) {
 
 // Gets called once when the player quits the game 
 int MainGameExit(void) {
+	HKEY hKey;
+	const TCHAR subKey[] = TEXT("SOFTWARE\\cypra\\DigDug");
+	const TCHAR valueName[] = TEXT("HighScore");
+	if (RegOpenKeyEx(HKEY_CURRENT_USER, subKey, 0, KEY_WRITE, &hKey) == ERROR_SUCCESS) {
+		RegSetValueEx(hKey, valueName, 0, REG_DWORD, (const BYTE*)&highScore, sizeof(highScore));
+		RegCloseKey(hKey);
+	}
+
 	Play::DestroyManager();
 	return PLAY_OK;
 }
