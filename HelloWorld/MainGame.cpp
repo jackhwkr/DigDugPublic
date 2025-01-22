@@ -1,9 +1,9 @@
 //REMAINING TASKS
-//add enemy inflation
 //score persist
 //add score when enemy dies
 //ADD DEATH SCREEN/END SCREEN SUPER DUPER IMPORTANT DONT FORGET
 //sound holy moly how did i forget about sound
+//improve enemy movement if time
 
 #define PLAY_IMPLEMENTATION
 #define PLAY_USING_GAMEOBJECT_MANAGER
@@ -34,6 +34,8 @@ struct GameState {
 	bool digging = true;
 	std::string sprite = "taizoWalk_8";
 	bool alive = true;
+	bool canHose = true;
+	bool attacking = false;
 };
 
 struct Input {
@@ -74,7 +76,8 @@ enum goType {
 	TYPE_ROCK,
 	TYPE_POOKA,
 	TYPE_FYGAR,
-	TYPE_HOSE
+	TYPE_HOSE,
+	TYPE_DEBUG
 };
 
 enum levelDataType {
@@ -214,6 +217,7 @@ public:
 	void Die() {
 		Play::GetGameObject(id).pos = { -100, -100 };
 		alive = false;
+		score += (type - 3) * 500;
 	}
 	void UpdateStunTimer() {
 		//stunTimer += (stunTimer >= 3) ? timer - oldTimer : stunTimer;
@@ -223,6 +227,14 @@ public:
 		//stunTimer = (!stunned) ? 0 : stunTimer; //I DONT KNOW???
 		inflationProgress = (stunTimer < 4) ? int(stunTimer) : inflationProgress;
 		if (stunTimer >= 4) Die();
+	}
+
+	float GetStunTimer() {
+		return stunTimer;
+	}
+	void StunTimeout() {
+		stunTimer = (stunTimer > deltaTime) ? stunTimer - deltaTime : 0;
+		inflationProgress = (stunTimer < 4) ? int(stunTimer) : inflationProgress;
 	}
 private:
 	int id;
@@ -261,7 +273,7 @@ static void Die() {
 
 static void Inflation(int enemyPtr) {
 	enemies[enemyPtr].UpdateStunTimer();
-
+	LogMessage(std::to_string(enemies[enemyPtr].GetStunTimer()).c_str());
 }
 
 //
@@ -276,15 +288,21 @@ static int TaizoAttack() {
 		//VECBOX 	}
 		//VECBOX }
 		if (Play::IsColliding(Play::GetGameObject(enemies[i].GetID()), Play::GetGameObject(hoseHitboxId))) {
+			taizo_GameState.attacking = true;
 			Inflation(i);
+			//LogMessage("Attacking");
 			return i;
 		}
 	}
+	taizo_GameState.attacking = false;
+	//LogMessage("Not");
 	return -1;
 }
 
 static void DestroyHose() {
+	//taizo_GameState.canHose = false;
 	if (Play::GetGameObjectByType(TYPE_HOSE).type != -1) {
+		taizo_GameState.canHose = false;
 		for (int i : hoseParts) {
 			//LogMessage(("Deleting object with ID " + std::to_string(i)).c_str());
 			Play::DestroyGameObject(i);
@@ -365,8 +383,9 @@ static void HoseAnim() { //THIS FUNCTION NEEDS WORK, PIXEL DETECTION IS FAULTY
 		}
 	}
 
-	Point2D shPos = { Play::GetGameObject(hoseHitboxId).pos.x, Play::GetGameObject(hoseHitboxId).pos.y - 8 };
-	int smallHitbox = Play::CreateGameObject(TYPE_HOSE, shPos , 1, "redPixel");
+	//Point2D shPos = { Play::GetGameObject(hoseHitboxId).pos.x, Play::GetGameObject(hoseHitboxId).pos.y - 8 };
+	Point2D shPos = { Play::GetGameObject(hoseHitboxId).pos.x - 8, Play::GetGameObject(hoseHitboxId).pos.y - 8 };
+	int smallHitbox = Play::CreateGameObject(TYPE_DEBUG, shPos , 1, "redPixel");
 	int collisionCount = 0;
 	for (int i = 0; i < 12; i++) {
 		for (int j = 0; j < 12; j++) {
@@ -378,24 +397,29 @@ static void HoseAnim() { //THIS FUNCTION NEEDS WORK, PIXEL DETECTION IS FAULTY
 
 				//check dirt state
 				if (dirtGrid[i][j].GetState() /* >> stateCheck*/ == 0) {
-					LogMessage(("collided with dirtGrid[" + std::to_string(i) + "][" + std::to_string(j) + "]").c_str());
-					LogMessage(("which has a state of " + std::to_string(dirtGrid[i][j].GetState())).c_str());
+					//LogMessage(("collided with dirtGrid[" + std::to_string(i) + "][" + std::to_string(j) + "]").c_str());
+					//LogMessage(("which has a state of " + std::to_string(dirtGrid[i][j].GetState())).c_str());
 					DestroyHose();
 					Play::DestroyGameObject(smallHitbox);
+					//Play::DestroyGameObjectsByType(TYPE_DEBUG);
 					return;
 				}
 			}
 		}
 	}
 
-	if (collisionCount == 0) {
-		DestroyHose();
-		return;
-	}
+	//if (collisionCount == 0) {
+	//	DestroyHose();
+	//	return;
+	//}
 	Play::DestroyGameObject(smallHitbox);
 	
 	int eState = TaizoAttack();
-	if (eState == -1) return;
+	if (eState == -1) {
+		if ((int)(hoseTimer * 100) >= 66) DestroyHose();
+		//LogMessage(std::to_string(hoseParts.size()).c_str());
+		return;
+	}
 
 	enemies[eState].SetStunned(true);
 
@@ -662,6 +686,7 @@ static void UpdateTaizo() {
 	Point2D oldPos = taizo.pos;
 	
 	if (!Play::KeyDown(VK_SPACE)) {
+		taizo_GameState.canHose = true;
 		DestroyHose();
 		taizo_GameState.moving = true;
 		switch (input.priorityKey) {
@@ -699,8 +724,12 @@ static void UpdateTaizo() {
 	}
 	else {
 		taizo_GameState.moving = false;
-		if (hoseParts.size() == 0) Hose();
-		else HoseAnim();
+		if (taizo_GameState.canHose) {
+			if (hoseParts.size() == 0) Hose();
+			else HoseAnim();
+			//Hose();
+			//HoseAnim();
+		}
 	}
 	
 	//animation
@@ -730,7 +759,10 @@ static void UpdateTaizo() {
 
 	taizo_GameState.updateTimer = taizo_GameState.moving;
 
+	taizo_GameState.timer -= (!taizo_GameState.updateTimer) ? deltaTime : 0;
+
 	taizo_GameState.frameState = ((int)(taizo_GameState.timer * 100) % 2 == 1);
+	//LogMessage(("frameState: " + std::to_string(taizo_GameState.frameState) + "/" + std::to_string((int)(taizo_GameState.timer * 100) % 2 == 1)).c_str());
 	
 	Play::UpdateGameObject(taizo);
 	taizo.velocity = { 0, 0 };
@@ -864,7 +896,7 @@ static void LevelSetup(bool newGrid) {
 	int pointer = 0;
 
 	//LogMessage(("levelData > " + levelData).c_str());
-
+	
 	//2. setup/reset grid
 	if (newGrid) SetupGrid();
 
@@ -873,7 +905,7 @@ static void LevelSetup(bool newGrid) {
 	for (levelDataType i : ldArr) {
 		pointer = ReadData(i, levelData, pointer);
 	}
-
+	
 	//4. create taizo
 	if (Play::GetGameObjectByType(TYPE_PLAYER).type != -1) {
 		Play::DestroyGameObjectsByType(TYPE_PLAYER);
@@ -1005,14 +1037,12 @@ static void EnemyAI(int enemyID) {
 
 	if (enemy.GetStunned()) {
 		bool isStunned = false;
-		//VECBOX for (int i : hoseHitbox) {
-		//VECBOX	if (Play::IsColliding(Play::GetGameObject(i), goEnemy)) {
-		//VECBOX 		isStunned = true;
-		//VECBOX 	}
-		//VECBOX }
-		isStunned = Play::IsColliding(Play::GetGameObject(hoseHitboxId), goEnemy);
+		
+		//isStunned = Play::IsColliding(Play::GetGameObject(hoseHitboxId), goEnemy); //HERE!!
+		isStunned = enemy.GetStunTimer() > 0;
 		if (isStunned) {
 			goEnemy.velocity = { 0, 0 };
+			if (!Play::IsColliding(Play::GetGameObject(hoseHitboxId), goEnemy)) enemy.StunTimeout();
 		}
 		else {
 			enemy.SetStunned(false);
@@ -1046,7 +1076,7 @@ static void EnemyAI(int enemyID) {
 		EnemyPathfind(enemyID);
 	}
 
-	if (Play::IsColliding(goEnemy, Play::GetGameObjectByType(TYPE_PLAYER))) {
+	if (Play::IsColliding(goEnemy, Play::GetGameObjectByType(TYPE_PLAYER)) && !enemy.GetStunned()) {
 		Die();
 	}
 }
@@ -1418,12 +1448,13 @@ bool MainGameUpdate(float elapsedTime) {
 			break;
 		}
 		case 1: 
-			if (taizo_GameState.updateTimer) taizo_GameState.timer += elapsedTime;
+			//if (taizo_GameState.updateTimer) taizo_GameState.timer += elapsedTime;
+			taizo_GameState.timer += elapsedTime;
 			//oldTimer = timer;
 			deltaTime = elapsedTime;
 			//LogMessage((std::to_string(timer) + "/" + std::to_string(oldTimer)).c_str());
 			timer += elapsedTime;
-			hoseTimer += elapsedTime;
+			hoseTimer += (taizo_GameState.attacking) ? 0 : elapsedTime;
 			highScore = (score > highScore) ? score : highScore;
 			GetInputs();
 			if (taizo_GameState.alive && !freezeGame) {
