@@ -572,7 +572,6 @@ static void UpdateTaizo() {
 		taizo_GameState.moving = false;
 	}
 
-	//OnTaizoMove(oldCoords);
 	DigCheck();
 
 
@@ -782,7 +781,6 @@ static void EnemyPathfind(int enemyID) {
 
 		for (int i = 0; i < 4; i++) {
 			if (i == moveDir % 2 || i == (moveDir % 2) + 2) continue;
-			//Play::RandomRoll(2)
 			if (dirtGrid[targetPosY][targetPosX].GetSide(i) == 1) {
 				targetFound = (Play::RandomRoll(2) == 1);
 				if (targetFound) break;
