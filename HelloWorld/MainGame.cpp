@@ -1,5 +1,4 @@
 //REMAINING TASKS
-//ADD DEATH SCREEN/END SCREEN SUPER DUPER IMPORTANT DONT FORGET
 //sound holy moly how did i forget about sound
 //improve enemy movement if time
 
@@ -1498,61 +1497,35 @@ bool MainGameUpdate(float elapsedTime) {
 			Play::ClearDrawingBuffer(Play::cBlack);
 
 			//GAME
-			//Play::DrawSprite("ddTextRedLarge_40", { 56, 34 }, 16);
-			//Play::DrawSprite("ddTextRedLarge_40", { 72, 34 }, 10);
-			//Play::DrawSprite("ddTextRedLarge_40", { 88, 34 }, 22);
-			//Play::DrawSprite("ddTextRedLarge_40", { 104, 34 }, 14);
 			DrawWord("game", "ddTextRedLarge_40", 104, 34, 16);
 
 			//OVER
-			Play::DrawSprite("ddTextRedLarge_40", { 135, 34 }, 24);
-			Play::DrawSprite("ddTextRedLarge_40", { 151, 34 }, 31);
-			Play::DrawSprite("ddTextRedLarge_40", { 167, 34 }, 14);
-			Play::DrawSprite("ddTextRedLarge_40", { 183, 34 }, 27);
+			DrawWord("over", "ddTextRedLarge_40", 184, 34, 16);
 
 			//SCORE:
-			Play::DrawSprite("ddTextWhiteLarge_40", { 58, 84 }, 28);
-			Play::DrawSprite("ddTextWhiteLarge_40", { 74, 84 }, 12);
-			Play::DrawSprite("ddTextWhiteLarge_40", { 90, 84 }, 24);
-			Play::DrawSprite("ddTextWhiteLarge_40", { 106, 84 }, 27);
-			Play::DrawSprite("ddTextWhiteLarge_40", { 122, 84 }, 14);
+			DrawWord("score", "ddTextWhiteLarge_40", 122, 84, 16);
 			Play::DrawLine({ 140, 86 }, { 141, 86 }, Play::cWhite);
 			Play::DrawLine({ 140, 87 }, { 141, 87 }, Play::cWhite);
 			Play::DrawLine({ 140, 96 }, { 141, 96 }, Play::cWhite);
 			Play::DrawLine({ 140, 97 }, { 141, 97 }, Play::cWhite);
 			
 			//score value
-			Play::DrawSprite("ddTextYellowLarge_40", { 183, 102 }, 0);
-			Play::DrawSprite("ddTextYellowLarge_40", { 167, 102 }, 0);
-			Play::DrawSprite("ddTextYellowLarge_40", { 151, 102 }, 0);
-			Play::DrawSprite("ddTextYellowLarge_40", { 135, 102 }, 0);
-			Play::DrawSprite("ddTextYellowLarge_40", { 119, 102 }, 1);
+			DrawWord(std::to_string(score), "ddTextYellowLarge_40", 183, 102, 16);
 
 			//HIGH-
-			Play::DrawSprite("ddTextWhiteLarge_40", { 58, 129 }, 17);
-			Play::DrawSprite("ddTextWhiteLarge_40", { 74, 129 }, 18);
-			Play::DrawSprite("ddTextWhiteLarge_40", { 90, 129 }, 16);
-			Play::DrawSprite("ddTextWhiteLarge_40", { 106, 129 }, 17);
+			DrawWord("high", "ddTextWhiteLarge_40", 106, 129, 16);
 			Play::DrawLine({ 126, 135 }, { 135, 135 }, Play::cWhite);
 			Play::DrawLine({ 126, 136 }, { 135, 136 }, Play::cWhite);
 
 			//SCORE:
-			Play::DrawSprite("ddTextWhiteLarge_40", { 58, 145 }, 28);
-			Play::DrawSprite("ddTextWhiteLarge_40", { 74, 145 }, 12);
-			Play::DrawSprite("ddTextWhiteLarge_40", { 90, 145 }, 24);
-			Play::DrawSprite("ddTextWhiteLarge_40", { 106, 145 }, 27);
-			Play::DrawSprite("ddTextWhiteLarge_40", { 122, 145 }, 14);
+			DrawWord("score", "ddTextWhiteLarge_40", 122, 145, 16);
 			Play::DrawLine({ 140, 147 }, { 141, 147 }, Play::cWhite);
 			Play::DrawLine({ 140, 148 }, { 141, 148 }, Play::cWhite);
 			Play::DrawLine({ 140, 157 }, { 141, 157 }, Play::cWhite);
 			Play::DrawLine({ 140, 158 }, { 141, 158 }, Play::cWhite);
 
 			//high score value
-			Play::DrawSprite("ddTextYellowLarge_40", { 183, 163 }, 0);
-			Play::DrawSprite("ddTextYellowLarge_40", { 167, 163 }, 0);
-			Play::DrawSprite("ddTextYellowLarge_40", { 151, 163 }, 0);
-			Play::DrawSprite("ddTextYellowLarge_40", { 135, 163 }, 0);
-			Play::DrawSprite("ddTextYellowLarge_40", { 119, 163 }, 1);
+			DrawWord(std::to_string(highScore), "ddTextYellowLarge_40", 183, 163, 16);
 
 			//countdown
 			switch (int(timer)) {
@@ -1598,4 +1571,3 @@ int MainGameExit(void) {
 	Play::DestroyManager();
 	return PLAY_OK;
 }
-
