@@ -1,6 +1,3 @@
-//REMAINING TASKS
-//improve enemy movement if time
-
 #define PLAY_IMPLEMENTATION
 #define PLAY_USING_GAMEOBJECT_MANAGER
 #include "Play.h"
@@ -610,7 +607,7 @@ static void SetupGrid() {
 static void SpawnEnemy(levelDataType dataType, int y, int x) {
 	int type = (dataType == pooka) ? TYPE_POOKA : TYPE_FYGAR;
 	std::string sprite = (dataType == pooka) ? "pooka_8" : "fygar_14";
-	enemies.push_back(Enemy(Play::CreateGameObject(type, { x * 16 + 8, y * 16 + 32 }, 8, sprite.c_str()), type)); //maybe 6 maybe 8 idk man
+	enemies.push_back(Enemy(Play::CreateGameObject(type, { x * 16 + 8, y * 16 + 32 }, 8, sprite.c_str()), type));
 }
 
 static void SpawnRock(int y, int x) {
@@ -750,7 +747,7 @@ static void EnemyPathfind(int enemyID) {
 	}
 
 	//Movement direction has been picked, square root of which is stored in moveDir
-	//Find furthest point in direction selected
+	//Find furthest point in direction selected or valid turnpoint
 	int targetPosX = 0;
 	int targetPosY = 0;
 
@@ -781,6 +778,16 @@ static void EnemyPathfind(int enemyID) {
 
 		//Check if target is reached
 		targetFound = (dirtGrid[targetPosY][targetPosX].GetSide(moveDir) == 0);
+		if (targetFound) break;
+
+		for (int i = 0; i < 4; i++) {
+			if (i == moveDir % 2 || i == (moveDir % 2) + 2) continue;
+			//Play::RandomRoll(2)
+			if (dirtGrid[targetPosY][targetPosX].GetSide(i) == 1) {
+				targetFound = (Play::RandomRoll(2) == 1);
+				if (targetFound) break;
+			}
+		}
 	} while (!targetFound);
 
 	enemy.SetTargetPos(targetPosX * 16 + 8, targetPosY * 16 + 32);
