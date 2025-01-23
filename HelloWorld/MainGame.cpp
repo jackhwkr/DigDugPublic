@@ -1,5 +1,4 @@
 //REMAINING TASKS
-//sound holy moly how did i forget about sound
 //improve enemy movement if time
 
 #define PLAY_IMPLEMENTATION
@@ -1174,6 +1173,7 @@ bool MainGameUpdate(float elapsedTime) {
 
 			if (Play::KeyDown(VK_RETURN)) {
 				scene = 1;
+				Play::StartAudioLoop("8-bit-game-music-122259");
 				lives = 3;
 				timer = 0;
 				score = 0;
@@ -1203,6 +1203,7 @@ bool MainGameUpdate(float elapsedTime) {
 			DrawEverything();
 			break;
 		case 2:
+			Play::StopAudioLoop("8-bit-game-music-122259");
 			timer += elapsedTime;
 			Play::ClearDrawingBuffer(Play::cBlack);
 
