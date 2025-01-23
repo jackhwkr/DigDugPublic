@@ -1233,37 +1233,37 @@ static int ReadLetter(char ch) {
 	*/
 }
 
-static void DrawWord(std::string str, std::string sprite, int xPos, int yPos) {
+static void DrawWord(std::string str, std::string sprite, int xPos, int yPos, int letterDist) {
 	//Utility function used by DrawUI() to convert strings into letter sprites
 	std::reverse(str.begin(), str.end());
 	for (int i = 0; i < str.length(); i++) {
 		int frameNo = ReadLetter(str[i]);
-		Play::DrawSprite(sprite.c_str(), { xPos - 8 * i, yPos }, frameNo);
+		Play::DrawSprite(sprite.c_str(), { xPos - letterDist * i, yPos }, frameNo);
 	}
 }
 
 static void DrawUI() {
 	//HI-
-	DrawWord("hi", "ddTextRed_40", 208, 16);
+	DrawWord("hi", "ddTextRed_40", 208, 16, 8);
 	Play::DrawLine({ 218, 19 }, { 222, 19 }, Play::cRed);
 
 	//SCORE
-	DrawWord("score", "ddTextRed_40", 240, 24);
+	DrawWord("score", "ddTextRed_40", 240, 24, 8);
 
 	//high score number
-	DrawWord(std::to_string(highScore), "ddTextWhite_40", 240, 32);
+	DrawWord(std::to_string(highScore), "ddTextWhite_40", 240, 32, 8);
 
 	//1UP
-	DrawWord("1up", "ddTextRed_40", 216, 56);
+	DrawWord("1up", "ddTextRed_40", 216, 56, 8);
 
 	//player one score number
-	DrawWord(std::to_string(score), "ddTextWhite_40", 240, 64);
+	DrawWord(std::to_string(score), "ddTextWhite_40", 240, 64, 8);
 
 	//ROUND
-	DrawWord("round", "ddTextWhite_40", 232, 200);
+	DrawWord("round", "ddTextWhite_40", 232, 200, 8);
 
 	//round number
-	DrawWord(std::to_string(roundNo), "ddTextWhite_40", 240, 208);
+	DrawWord(std::to_string(roundNo), "ddTextWhite_40", 240, 208, 8);
 
 	//lives
 	for (int i = 0; i < lives - 1; i++) {
@@ -1431,17 +1431,17 @@ bool MainGameUpdate(float elapsedTime) {
 			Play::DrawSprite(Play::GetSpriteId("logo"), { 48, 16 }, 0);
 
 			//HI-
-			DrawWord("hi", "ddTextRed_40", 104, 74);
+			DrawWord("hi", "ddTextRed_40", 104, 74, 8);
 			Play::DrawLine({ 114, 77 }, { 118, 77 }, Play::cRed);
 			//218-222
 			//__----__
 			//120
 
 			//SCORE
-			DrawWord("score", "ddTextRed_40", 152, 74);
+			DrawWord("score", "ddTextRed_40", 152, 74, 8);
 
 			//high score number
-			DrawWord(std::to_string(highScore), "ddTextWhite_40", 128 + (std::to_string(highScore).size() * 8) / 2 - 8, 86);
+			DrawWord(std::to_string(highScore), "ddTextWhite_40", 128 + (std::to_string(highScore).size() * 8) / 2 - 8, 86, 8);
 
 			//title characters
 			Play::DrawSprite(Play::GetSpriteId("taizoTitle"), { 30, 116 }, 0);
@@ -1450,10 +1450,10 @@ bool MainGameUpdate(float elapsedTime) {
 
 			//PRESS ENTER TO START
 			if (((int)timer * 5) % 2 == 0) {
-				DrawWord("press", "ddTextWhite_40", 80, 194);
-				DrawWord("enter", "ddTextWhite_40", 128, 194);
-				DrawWord("to", "ddTextWhite_40", 152, 194);
-				DrawWord("start", "ddTextWhite_40", 200, 194);
+				DrawWord("press", "ddTextWhite_40", 80, 194, 8);
+				DrawWord("enter", "ddTextWhite_40", 128, 194, 8);
+				DrawWord("to", "ddTextWhite_40", 152, 194, 8);
+				DrawWord("start", "ddTextWhite_40", 200, 194, 8);
 			}
 
 			//Play::DrawSpriteRotated("ddTextRed_40", { DISPLAY_WIDTH / 2, DISPLAY_HEIGHT / 2 }, 10, 0, 2, 1);
@@ -1498,10 +1498,11 @@ bool MainGameUpdate(float elapsedTime) {
 			Play::ClearDrawingBuffer(Play::cBlack);
 
 			//GAME
-			Play::DrawSprite("ddTextRedLarge_40", { 56, 34 }, 16);
-			Play::DrawSprite("ddTextRedLarge_40", { 72, 34 }, 10);
-			Play::DrawSprite("ddTextRedLarge_40", { 88, 34 }, 22);
-			Play::DrawSprite("ddTextRedLarge_40", { 104, 34 }, 14);
+			//Play::DrawSprite("ddTextRedLarge_40", { 56, 34 }, 16);
+			//Play::DrawSprite("ddTextRedLarge_40", { 72, 34 }, 10);
+			//Play::DrawSprite("ddTextRedLarge_40", { 88, 34 }, 22);
+			//Play::DrawSprite("ddTextRedLarge_40", { 104, 34 }, 14);
+			DrawWord("game", "ddTextRedLarge_40", 104, 34, 16);
 
 			//OVER
 			Play::DrawSprite("ddTextRedLarge_40", { 135, 34 }, 24);
@@ -1520,6 +1521,13 @@ bool MainGameUpdate(float elapsedTime) {
 			Play::DrawLine({ 140, 96 }, { 141, 96 }, Play::cWhite);
 			Play::DrawLine({ 140, 97 }, { 141, 97 }, Play::cWhite);
 			
+			//score value
+			Play::DrawSprite("ddTextYellowLarge_40", { 183, 102 }, 0);
+			Play::DrawSprite("ddTextYellowLarge_40", { 167, 102 }, 0);
+			Play::DrawSprite("ddTextYellowLarge_40", { 151, 102 }, 0);
+			Play::DrawSprite("ddTextYellowLarge_40", { 135, 102 }, 0);
+			Play::DrawSprite("ddTextYellowLarge_40", { 119, 102 }, 1);
+
 			//HIGH-
 			Play::DrawSprite("ddTextWhiteLarge_40", { 58, 129 }, 17);
 			Play::DrawSprite("ddTextWhiteLarge_40", { 74, 129 }, 18);
@@ -1538,6 +1546,13 @@ bool MainGameUpdate(float elapsedTime) {
 			Play::DrawLine({ 140, 148 }, { 141, 148 }, Play::cWhite);
 			Play::DrawLine({ 140, 157 }, { 141, 157 }, Play::cWhite);
 			Play::DrawLine({ 140, 158 }, { 141, 158 }, Play::cWhite);
+
+			//high score value
+			Play::DrawSprite("ddTextYellowLarge_40", { 183, 163 }, 0);
+			Play::DrawSprite("ddTextYellowLarge_40", { 167, 163 }, 0);
+			Play::DrawSprite("ddTextYellowLarge_40", { 151, 163 }, 0);
+			Play::DrawSprite("ddTextYellowLarge_40", { 135, 163 }, 0);
+			Play::DrawSprite("ddTextYellowLarge_40", { 119, 163 }, 1);
 
 			//countdown
 			switch (int(timer)) {
