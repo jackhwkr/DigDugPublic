@@ -1,4 +1,4 @@
-# CT4102 Retro Game (Jack Hawker)
+# CT4102 Retro Arcade Game (Jack Hawker)
 
 Used Assets:
 * All Sprites
